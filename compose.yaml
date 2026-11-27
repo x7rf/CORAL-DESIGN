@@ -10,6 +10,9 @@ services:
       CORAL_FIRST_OPERATOR_PASSWORD: ${CORAL_FIRST_OPERATOR_PASSWORD:-}
       CORAL_TARGET_HEALTHURL: http://bank:8000/health
       CORAL_TARGET_LOGFILE: /app/bank-logs/bank.log
+      # Google Gemini (D-15), from .env. Only CORAL receives the key; the bank never does.
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
     volumes:
       - coral-data:/app/data
       - ./config:/app/config:ro

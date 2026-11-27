@@ -81,6 +81,23 @@ CORAL has no default account. You create the first operator from credentials you
 
 **Starting over.** To start again with fresh databases for CORAL and the bank, run `docker compose down -v`, then repeat from step 2.
 
+## Gemini key
+
+CORAL reads `GEMINI_API_KEY` and `GEMINI_MODEL` from `.env`. Compose passes them to the `coral` container only; the bank never receives them. Create the key in Google AI Studio, click its copy button, then run from the checkout:
+
+```bash
+scripts/set-gemini-key.sh --model gemini-3.8-flash --from-clipboard   # leave out --from-clipboard to type it at a hidden prompt
+```
+
+**What the script does**
+- Stops if Git would track `.env`.
+- Saves both values and keeps every other line. The key is never printed or put on a command line, and the clipboard is cleared.
+- Validates Compose without printing the resolved configuration.
+- Restarts `coral` and confirms it received both values.
+- Sends one short synthetic request to the model and prints the reply or the error, with any key redacted.
+
+`scripts/set-gemini-key.sh --check-only` repeats the checks without changing `.env`.
+
 ## Trigger a fault and find its cycle
 
 With the stack running and `.env` filled in, from the repository root:
@@ -168,7 +185,7 @@ scripts/baseline-check.sh        # suite passes, then StatementMonthRolloverTest
 config/coral.yml                      FR-29 settings and the coral.target section
 bank/                                 the synthetic Banking System (its own README, Dockerfile and Maven Wrapper)
 catalogue/problem-types.yml, tests/   known problem types and their targeted tests (read-only for CORAL)
-scripts/                              trigger-fault.sh (fault inputs), baseline-check.sh (S1 baseline)
+scripts/                              trigger-fault.sh (fault inputs), baseline-check.sh (S1 baseline), set-gemini-key.sh
 src/main/java/coral/
   config/      settings (CoralProperties), security, scheduling
   auth/        operators, BCrypt hashing, first-operator bootstrap
