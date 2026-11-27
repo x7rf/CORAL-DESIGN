@@ -28,7 +28,7 @@ import coral.repair.Patches;
 import coral.worker.WorkQueue.WorkItem;
 
 /** Pending work is stored, survives a restart, and deployment jobs respect pause and one-at-a-time (FR-17). */
-@SpringBootTest(properties = "coral.worker.enabled=false")
+@SpringBootTest(properties = {"coral.worker.enabled=false", "coral.target.enabled=false"})
 class RepairWorkerTest {
 
     private static final String DB = TestDatabase.freshUrl("worker");

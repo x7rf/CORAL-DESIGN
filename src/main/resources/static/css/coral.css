@@ -437,6 +437,8 @@ textarea.input { min-height: 104px; resize: vertical; line-height: var(--leading
 .log time { font-family: var(--font-mono); color: var(--text-muted); white-space: nowrap; }
 .lvl { font-family: var(--font-mono); font-size: var(--text-xs); font-weight: 700; color: var(--danger-fg); background: var(--danger-bg); border: 1px solid var(--danger-border); padding: 0 6px; border-radius: var(--radius-sm); }
 .log .msg { font-family: var(--font-mono); font-size: var(--text-code); overflow-wrap: anywhere; }
+.detected-in { display: flex; gap: 8px; align-items: flex-start; margin-bottom: var(--space-3); }
+.detected-in .icon { color: var(--text-muted); margin-top: 2px; }
 details.disclose > summary { display: flex; align-items: center; gap: 8px; min-height: var(--target-min); cursor: pointer; font-weight: 600; list-style: none; border-radius: var(--radius-md); }
 details.disclose > summary::-webkit-details-marker { display: none; }
 details.disclose > summary .chev { transition: transform var(--dur-base) var(--ease); }
@@ -584,8 +586,8 @@ tr:hover .row-link { text-decoration: underline; }
 .signout { margin: 0; }
 .detail-layout { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr); margin-top: var(--space-5); }
 @media (min-width: 1080px) {
-  .detail-layout { grid-template-columns: minmax(0, 1fr) var(--rail-w); grid-template-areas: "patch review" "hist review"; align-items: start; }
-  .detail-layout #patch { grid-area: patch; } .detail-layout #history { grid-area: hist; }
+  .detail-layout { grid-template-columns: minmax(0, 1fr) var(--rail-w); grid-template-areas: "patch review" "evid review" "hist review"; align-items: start; }
+  .detail-layout #patch { grid-area: patch; } .detail-layout #evidence { grid-area: evid; } .detail-layout #history { grid-area: hist; }
   .detail-layout .review { grid-area: review; position: sticky; top: calc(var(--header-h) + 8px); }
 }
 .step.is-skipped .step-dot { border-style: dotted; }

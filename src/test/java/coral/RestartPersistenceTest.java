@@ -83,7 +83,7 @@ class RestartPersistenceTest {
     private static ConfigurableApplicationContext start(Path file, String username, String password) {
         // Command-line arguments, because SpringApplicationBuilder.properties() only sets defaults that application.yml overrides.
         return new SpringApplicationBuilder(CoralApplication.class)
-                .run("--spring.datasource.url=jdbc:sqlite:" + file, "--server.port=0", "--coral.worker.enabled=false",
+                .run("--spring.datasource.url=jdbc:sqlite:" + file, "--server.port=0", "--coral.worker.enabled=false", "--coral.target.enabled=false",
                         "--CORAL_FIRST_OPERATOR_USERNAME=" + username, "--CORAL_FIRST_OPERATOR_PASSWORD=" + password);
     }
 }

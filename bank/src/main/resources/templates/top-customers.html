@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: authenticated(~{::content})}">
+<th:block th:fragment="content">
+  <a class="back-link" href="/">Dashboard</a>
+  <div class="page-header"><div><h1>Top customers</h1><p class="page-description">Customers with the largest combined balance.</p></div></div>
+  <section class="panel record-panel">
+    <div class="table-region" role="region" aria-label="Top customers" tabindex="0">
+      <table><caption class="sr-only">Top customers by combined balance</caption>
+        <thead><tr><th scope="col">Rank</th><th scope="col">Customer</th><th scope="col">Customer ID</th><th scope="col" class="number-cell">Accounts</th><th scope="col" class="number-cell">Combined balance</th></tr></thead>
+        <tbody><tr th:each="row, it : ${rows}">
+          <td th:text="${it.count}"></td>
+          <th scope="row"><a th:href="@{/customers/{id}/(id=${row.id})}" th:text="${row.fullName}"></a></th>
+          <td th:text="${row.customerId}"></td><td class="number-cell" th:text="${row.accounts}"></td>
+          <td class="number-cell" th:text="${@bank.money(row.balance)}"></td>
+        </tr></tbody>
+      </table>
+    </div>
+  </section>
+</th:block>
+</html>

@@ -2,6 +2,7 @@ package coral.web;
 
 import java.security.Principal;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -16,7 +17,11 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import jakarta.servlet.http.HttpServletResponse;
 
+import coral.config.CoralProperties;
 import coral.deployment.DeploymentEvents;
+import coral.detection.EvidenceRepository;
+import coral.detection.EvidenceRepository.Evidence;
+import coral.detection.TargetProperties;
 import coral.lifecycle.CycleStatus;
 import coral.lifecycle.LifecycleException;
 import coral.lifecycle.LifecycleService;
@@ -43,9 +48,13 @@ public class CycleController {
     private final WorkQueue work;
     private final Display display;
     private final Clock clock;
+    private final EvidenceRepository evidence;
+    private final TargetProperties target;
+    private final CoralProperties properties;
 
     public CycleController(RepairCycleRepository cycles, LifecycleService lifecycle, PatchReviewRepository reviews,
-                           Patches patches, DeploymentEvents deployments, WorkQueue work, Display display, Clock clock) {
+                           Patches patches, DeploymentEvents deployments, WorkQueue work, Display display, Clock clock,
+                           EvidenceRepository evidence, TargetProperties target, CoralProperties properties) {
         this.cycles = cycles;
         this.lifecycle = lifecycle;
         this.reviews = reviews;
@@ -54,7 +63,12 @@ public class CycleController {
         this.work = work;
         this.display = display;
         this.clock = clock;
+        this.evidence = evidence;
+        this.target = target;
+        this.properties = properties;
     }
+
+    static final int EVIDENCE_SHOWN = 100;
 
     @GetMapping("/cycles")
     String list(@RequestParam(defaultValue = "all") String filter, Model model) {
@@ -97,7 +111,24 @@ public class CycleController {
         model.addAttribute("review", patch == null ? null : reviews.forPatch(patch.id()).orElse(null));
         model.addAttribute("queuePosition", position);
         model.addAttribute("deploymentEvents", deployments.forCycle(id));
+        addEvidence(model, history, evidence.forCycle(id));
         return "cycles/detail";
+    }
+
+    /** FR-25 evidence lines and the first stack trace, plus the NFR-02 detection time when the cycle came from a log entry. */
+    private void addEvidence(Model model, List<StatusChange> history, List<Evidence> rows) {
+        model.addAttribute("evidenceTotal", rows.size());
+        model.addAttribute("evidence", rows.size() > EVIDENCE_SHOWN ? rows.subList(rows.size() - EVIDENCE_SHOWN, rows.size()) : rows);
+        model.addAttribute("firstEvidence", rows.isEmpty() ? null : rows.getFirst());
+        model.addAttribute("lastEvidence", rows.isEmpty() ? null : rows.getLast());
+        Evidence traced = rows.stream().filter(e -> e.stackTrace() != null).findFirst().orElse(null);
+        model.addAttribute("trace", traced == null ? null : EvidenceView.frames(traced.stackTrace(), target.appPackage()));
+        model.addAttribute("fullTrace", traced == null ? null : List.of(traced.stackTrace().split("\n")));
+        StatusChange opened = history.isEmpty() ? null : history.getLast();
+        Duration latency = rows.isEmpty() || opened == null || opened.fromStatus() != null ? null
+                : Duration.between(rows.getFirst().loggedAt(), opened.changedAt());
+        model.addAttribute("detectionLatency", latency);
+        model.addAttribute("healthCheckInterval", properties.healthCheckInterval());
     }
 
     @PostMapping("/cycles/{id}/approve")

@@ -21,6 +21,7 @@ public class Display {
     }
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss");
+    private static final DateTimeFormatter TIME_MILLIS = DateTimeFormatter.ofPattern("HH:mm:ss.SSS");
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm:ss", Locale.ENGLISH);
 
     private final CoralProperties properties;
@@ -63,6 +64,16 @@ public class Display {
 
     public String time(Instant instant) {
         return instant == null ? "" : TIME.format(instant.atZone(properties.displayTimeZone()));
+    }
+
+    /** Log times keep milliseconds, so separate occurrences in the same second stay distinguishable. */
+    public String timeMillis(Instant instant) {
+        return instant == null ? "" : TIME_MILLIS.format(instant.atZone(properties.displayTimeZone()));
+    }
+
+    /** A short measured duration, such as "0.62 s". */
+    public String seconds(Duration d) {
+        return String.format(Locale.ENGLISH, "%.2f s", d.toMillis() / 1000.0);
     }
 
     public String dateTime(Instant instant) {

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: authenticated(~{::content})}">
+<th:block th:fragment="content">
+  <a class="back-link" th:href="@{/accounts/{id}/(id=${account.id})}" th:text="|Account ${account.number}|"></a>
+  <div class="page-header">
+    <div><h1 th:text="|Statement for ${monthName}|"></h1><p class="page-description" th:text="|${account.owner} · ${@bank.label(account.kind)} account ${account.number}|"></p></div>
+    <div class="page-actions">
+      <a class="button button-secondary" th:href="@{/accounts/{id}/statements/{m}/(id=${account.id},m=${previousMonth})}">Previous month</a>
+      <a class="button button-secondary" th:href="@{/accounts/{id}/statements/{m}/(id=${account.id},m=${nextMonth})}">Next month</a>
+    </div>
+  </div>
+  <section class="panel detail-panel"><h2>Summary</h2>
+    <dl class="details-list">
+      <div><dt>Opening balance</dt><dd th:text="${@bank.money(statement.openingBalance)}"></dd></div>
+      <div><dt>Money in</dt><dd th:text="${@bank.money(statement.moneyIn)}"></dd></div>
+      <div><dt>Money out</dt><dd th:text="${@bank.money(statement.moneyOut)}"></dd></div>
+      <div><dt>Closing balance</dt><dd th:text="${@bank.money(statement.closingBalance)}"></dd></div>
+    </dl>
+  </section>
+  <section class="panel record-panel">
+    <div class="section-heading"><h2>Transactions</h2></div>
+    <th:block th:replace="~{tables :: postings(${statement.postings})}"></th:block>
+  </section>
+</th:block>
+</html>

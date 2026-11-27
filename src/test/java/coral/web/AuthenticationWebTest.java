@@ -35,7 +35,7 @@ import coral.TestDatabase;
 import coral.auth.OperatorService;
 
 /** FR-27, FR-28, NFR-03, NFR-04: sign-in, protected pages, CSRF, logout and password storage. No cycles exist here. */
-@SpringBootTest(properties = "coral.worker.enabled=false")
+@SpringBootTest(properties = {"coral.worker.enabled=false", "coral.target.enabled=false"})
 class AuthenticationWebTest {
 
     private static final String DB = TestDatabase.freshUrl("auth");

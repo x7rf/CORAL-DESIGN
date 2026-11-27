@@ -1,0 +1,4 @@
+.env
+target/
+bank-admin.jar
+.DS_Store

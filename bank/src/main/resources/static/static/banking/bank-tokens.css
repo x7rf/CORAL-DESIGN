@@ -1,0 +1,77 @@
+:root {
+  --bank-navy: #0B1F3A;
+  --bank-blue: #1D4ED8;
+  --bank-pale-blue: #EFF6FF;
+  --bank-white: #FFFFFF;
+  --bank-cool-gray: #F8FAFC;
+  --bank-text-muted: #475569;
+  --bank-border-subtle: #DCE5F1;
+  --bank-border-control: #64748B;
+  --bank-primary-hover: #1E40AF;
+  --bank-focus-on-dark: #BFDBFE;
+  --bank-positive-text: #166534;
+  --bank-positive-bg: #DCFCE7;
+  --bank-warning-text: #854D0E;
+  --bank-warning-bg: #FEF3C7;
+  --bank-danger-text: #991B1B;
+  --bank-danger-bg: #FEE2E2;
+  --bank-danger-action: #B91C1C;
+  --bank-info-text: #1E40AF;
+  --bank-info-bg: #EFF6FF;
+  --bank-neutral-text: #334155;
+  --bank-neutral-bg: #F1F5F9;
+  --bank-disabled-bg: #E2E8F0;
+  --bank-surface: var(--bank-white);
+  --bank-canvas: var(--bank-cool-gray);
+  --bank-text: var(--bank-navy);
+  --bank-primary: var(--bank-blue);
+  --bank-selected: var(--bank-pale-blue);
+  --bank-accent-on-primary: var(--bank-white);
+  --bank-focus: var(--bank-blue);
+  --bank-font-family: "Avenir Next", Inter, system-ui, sans-serif;
+  --bank-weight-regular: 400;
+  --bank-weight-demi: 600;
+  --bank-text-meta: 0.75rem;
+  --bank-text-body: 0.875rem;
+  --bank-text-body-lg: 1rem;
+  --bank-text-section: 1.25rem;
+  --bank-text-page: 1.75rem;
+  --bank-text-metric: 2rem;
+  --bank-line-meta: 1rem;
+  --bank-line-body: 1.25rem;
+  --bank-line-body-lg: 1.5rem;
+  --bank-line-section: 1.75rem;
+  --bank-line-page: 2.25rem;
+  --bank-line-metric: 2.5rem;
+  --bank-radius-control: 0.5rem;
+  --bank-radius-card: 0.75rem;
+  --bank-radius-pill: 9999px;
+  --bank-control-height: 2.5rem;
+  --bank-row-height: 3rem;
+  --bank-icon-size: 1.25rem;
+  --bank-space-1: 0.25rem;
+  --bank-space-2: 0.5rem;
+  --bank-space-3: 0.75rem;
+  --bank-space-4: 1rem;
+  --bank-space-5: 1.25rem;
+  --bank-space-6: 1.5rem;
+  --bank-space-8: 2rem;
+}
+
+.bank-surface-dark { --bank-focus: var(--bank-focus-on-dark); }
+
+.bank-money {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.bank-icon {
+  display: inline-block;
+  inline-size: var(--bank-icon-size);
+  block-size: var(--bank-icon-size);
+}
+
+.bank-focus-target:focus-visible {
+  outline: 2px solid var(--bank-focus);
+  outline-offset: 2px;
+}

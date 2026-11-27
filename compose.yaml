@@ -1,18 +1,63 @@
-# Start CORAL with:  docker compose up --build
+# One command starts CORAL and the Banking System it watches: docker compose up --build
+# Memory limits keep the stack well inside an 8 GB laptop (about 1.5 GB in total).
 services:
   coral:
     build: .
     image: coral:local
-    ports:
-      - "8080:8080"
-    env_file:
-      - path: .env          # local first-operator credentials (copy .env.example); never committed
-        required: false
+    ports: ["8080:8080"]
+    environment:
+      CORAL_FIRST_OPERATOR_USERNAME: ${CORAL_FIRST_OPERATOR_USERNAME:-}
+      CORAL_FIRST_OPERATOR_PASSWORD: ${CORAL_FIRST_OPERATOR_PASSWORD:-}
+      CORAL_TARGET_HEALTHURL: http://bank:8000/health
+      CORAL_TARGET_LOGFILE: /app/bank-logs/bank.log
     volumes:
-      - coral-data:/app/data          # SQLite database; survives restarts and `docker compose down`
-      - ./config:/app/config:ro       # config/coral.yml: the four FR-29 settings
+      - coral-data:/app/data
+      - ./config:/app/config:ro
+      - ./catalogue:/app/catalogue:ro      # FR-03: CORAL cannot change the catalogue
+      - bank-logs:/app/bank-logs:ro        # the bank's JSON log, read-only for CORAL
     mem_limit: 768m
+    restart: unless-stopped
+
+  # The synthetic Banking System (bank/README.md). CORAL starts without it and records failed health checks.
+  bank:
+    build: ./bank
+    image: coral-bank:local
+    ports: ["127.0.0.1:8000:8000"]
+    environment:
+      POSTGRES_HOST: bank-db
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: bank
+      POSTGRES_USER: bank
+      POSTGRES_PASSWORD: ${BANK_DB_PASSWORD:?Set BANK_DB_PASSWORD in .env (see .env.example)}
+      POSTGRES_SSLMODE: disable
+      BANK_DEMO_SEED: "true"
+      BANK_DEMO_ADMIN_EMAIL: ${BANK_DEMO_ADMIN_EMAIL:-}
+      BANK_DEMO_ADMIN_PASSWORD: ${BANK_DEMO_ADMIN_PASSWORD:-}
+    volumes:
+      - bank-logs:/var/log/bank
+    depends_on:
+      bank-db:
+        condition: service_healthy
+    mem_limit: 512m
+    restart: unless-stopped
+
+  bank-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: bank
+      POSTGRES_USER: bank
+      POSTGRES_PASSWORD: ${BANK_DB_PASSWORD:?Set BANK_DB_PASSWORD in .env (see .env.example)}
+    volumes:
+      - bank-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bank -d bank"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    mem_limit: 256m
     restart: unless-stopped
 
 volumes:
   coral-data:
+  bank-logs:
+  bank-db:

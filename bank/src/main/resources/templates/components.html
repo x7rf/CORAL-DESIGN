@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<svg th:fragment="icon(name)" class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+  <use th:attr="href=|/static/banking/bank-icons.svg#bank-${name}|"></use>
+</svg>
+<span th:fragment="badge(status)" class="status" th:classappend="|status-${status}|">
+  <span aria-hidden="true"></span><th:block th:text="${@bank.label(status)}"></th:block>
+</span>
+<details th:fragment="moneyMenu(number)" class="popover money-menu">
+  <summary class="button button-primary"><th:block th:replace="~{components :: icon('plus')}"></th:block>
+    New transaction <th:block th:replace="~{components :: icon('chevron-down')}"></th:block></summary>
+  <div class="popover-panel">
+    <a th:each="kind : ${#strings.arraySplit('deposit,withdrawal,transfer', ',')}" class="menu-button"
+       th:href="${number != null ? '/transactions/new/' + kind + '/?account=' + number : '/transactions/new/' + kind + '/'}">
+      <th:block th:replace="~{components :: icon(${kind})}"></th:block> <span th:text="${@bank.label(kind)}"></span>
+    </a>
+  </div>
+</details>
+<th:block th:fragment="fields(fields)">
+  <th:block th:each="field : ${fields}">
+    <th:block th:if="${field.type == 'hidden'}">
+      <input type="hidden" th:name="${field.name}" th:value="${field.value}">
+      <p class="notice notice-error" th:if="${field.error != null}" th:text="${field.error}" role="alert"></p>
+    </th:block>
+    <div class="field" th:if="${field.type != 'hidden'}"
+         th:classappend="${(field.error != null ? 'field-invalid ' : '') + (field.type == 'search' ? 'search-field' : '')}"
+         th:with="fieldId=|id_${field.name}|,errorId=${field.error == null ? null : fieldId + '_error'}">
+      <label th:for="${fieldId}"><th:block th:text="${field.label}"></th:block><span class="sr-only" th:if="${field.type == 'amount'}" th:text="| in ${currency}|"></span></label>
+      <select th:if="${field.type == 'select'}" th:id="${fieldId}" th:name="${field.name}" th:required="${field.required}"
+              th:attr="aria-describedby=${errorId},aria-invalid=${errorId != null ? 'true' : null}">
+        <option th:each="option : ${field.options}" th:value="${option.key}" th:text="${option.value}" th:selected="${field.value == option.key}"></option>
+      </select>
+      <textarea th:if="${field.type == 'textarea'}" rows="3" th:id="${fieldId}" th:name="${field.name}" th:text="${field.value}"
+                th:required="${field.required}" th:attr="aria-describedby=${errorId},aria-invalid=${errorId != null ? 'true' : null}"></textarea>
+      <div th:if="${field.type == 'amount'}" class="currency-input">
+        <span aria-hidden="true" th:text="${currency}"></span>
+        <input type="text" inputmode="decimal" placeholder="0.00" th:id="${fieldId}" th:name="${field.name}" th:value="${field.value}"
+               th:required="${field.required}" th:attr="aria-describedby=${errorId},aria-invalid=${errorId != null ? 'true' : null}">
+      </div>
+      <input th:if="${field.type != 'select' && field.type != 'textarea' && field.type != 'amount'}"
+             th:type="${field.type}" th:id="${fieldId}" th:name="${field.name}" th:value="${field.value}" th:required="${field.required}"
+             th:placeholder="${field.type == 'search' ? 'Search records' : null}"
+             th:attr="aria-describedby=${errorId},aria-invalid=${errorId != null ? 'true' : null}">
+      <div class="field-errors" role="alert" th:if="${errorId != null}" th:id="${errorId}" th:text="${field.error}"></div>
+    </div>
+  </th:block>
+</th:block>
+</body>
+</html>

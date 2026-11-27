@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: authenticated(~{::content})}">
+<th:block th:fragment="content">
+  <div class="page-header">
+    <div><h1 th:text="${title}"></h1><p class="page-description" th:text="${description}"></p></div>
+    <th:block th:switch="${section}">
+      <a th:case="'customers'" class="button button-primary" href="/customers/new/"><th:block th:replace="~{components :: icon('plus')}"></th:block> Register customer</a>
+      <a th:case="'accounts'" class="button button-primary" href="/accounts/new/"><th:block th:replace="~{components :: icon('plus')}"></th:block> Open account</a>
+      <th:block th:case="*"><th:block th:replace="~{components :: moneyMenu(null)}"></th:block></th:block>
+    </th:block>
+  </div>
+  <section class="panel record-panel" th:attr="aria-label=|${title} directory|">
+    <form method="get" class="filter-form">
+      <th:block th:replace="~{components :: fields(${fields})}"></th:block>
+      <div class="filter-actions">
+        <button type="submit" class="button button-secondary"><th:block th:replace="~{components :: icon('search')}"></th:block> Search</button>
+        <a th:if="${filtered}" class="button button-quiet" th:href="${path}">Clear filters</a>
+      </div>
+    </form>
+    <div class="empty-state" th:if="${filtered && page.rows.isEmpty()}">
+      <div class="empty-icon"><th:block th:replace="~{components :: icon('search')}"></th:block></div>
+      <h2>No matching records</h2><p>Try a different search or <a th:href="${path}">clear the filters</a>.</p>
+    </div>
+    <th:block th:unless="${filtered && page.rows.isEmpty()}" th:switch="${section}">
+      <th:block th:case="'customers'"><th:block th:replace="~{tables :: customers(${page.rows})}"></th:block></th:block>
+      <th:block th:case="'accounts'"><th:block th:replace="~{tables :: accounts(${page.rows}, false)}"></th:block></th:block>
+      <th:block th:case="*"><th:block th:replace="~{tables :: postings(${page.rows})}"></th:block></th:block>
+    </th:block>
+    <nav class="pagination" aria-label="Results pages" th:if="${page.count > 0}">
+      <span th:text="|${page.first()}–${page.last()} of ${page.count}|"></span>
+      <div>
+        <a th:if="${previous != null}" class="button button-secondary" th:href="${previous}">Previous</a>
+        <a th:if="${nextPage != null}" class="button button-secondary" th:href="${nextPage}">Next</a>
+      </div>
+    </nav>
+  </section>
+</th:block>
+</html>

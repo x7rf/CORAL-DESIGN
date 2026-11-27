@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: authenticated(~{::content})}">
+<th:block th:fragment="content">
+  <a class="back-link" href="/customers/">Customers</a>
+  <div class="page-header"><div><h1 th:text="${customer.fullName}"></h1><p class="page-description" th:text="${customer.customerId}"></p></div>
+    <div class="page-actions">
+      <a class="button button-secondary" th:href="@{/customers/{id}/edit/(id=${customer.id})}"><th:block th:replace="~{components :: icon('edit')}"></th:block> Edit customer</a>
+      <a class="button button-primary" th:href="@{/accounts/new/(customer=${customer.customerId})}"><th:block th:replace="~{components :: icon('plus')}"></th:block> Open account</a>
+    </div>
+  </div>
+  <div class="details-grid">
+    <section class="panel detail-panel"><h2>Customer information</h2>
+      <dl class="details-list">
+        <div><dt>Customer ID</dt><dd th:text="${customer.customerId}"></dd></div>
+        <div><dt>Email</dt><dd th:text="${customer.email}"></dd></div>
+        <div><dt>Phone number</dt><dd th:text="${customer.phone}"></dd></div>
+        <div><dt>Address</dt><dd class="multiline" th:text="${customer.address}"></dd></div>
+        <div><dt>Registered</dt><dd th:text="${@bank.date(customer.registeredAt)}"></dd></div>
+      </dl>
+      <a class="button button-quiet dangerous" th:href="@{/customers/{id}/delete/(id=${customer.id})}"><th:block th:replace="~{components :: icon('trash')}"></th:block> Delete customer</a>
+    </section>
+    <section class="panel detail-panel highlight-panel"><h2>Combined account balance</h2><p class="balance-value" th:text="${@bank.money(combinedBalance)}"></p></section>
+  </div>
+  <section class="panel record-panel"><div class="section-heading"><h2>Linked accounts</h2></div><th:block th:replace="~{tables :: accounts(${accounts}, true)}"></th:block></section>
+</th:block>
+</html>

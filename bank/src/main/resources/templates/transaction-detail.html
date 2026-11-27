@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: authenticated(~{::content})}">
+<th:block th:fragment="content">
+  <a class="back-link" href="/transactions/">Transactions</a>
+  <div class="page-header">
+    <div><h1 th:text="${@bank.label(posting.kind)}"></h1><p class="page-description" th:text="${posting.reference}"></p></div>
+    <th:block th:replace="~{components :: moneyMenu(null)}"></th:block>
+  </div>
+  <div class="details-grid">
+    <section class="panel detail-panel"><h2>Transaction details</h2>
+      <dl class="details-list">
+        <div><dt>Transaction ID</dt><dd th:text="${posting.id}"></dd></div>
+        <div><dt>Reference number</dt><dd th:text="${posting.reference}"></dd></div>
+        <div><dt>Type</dt><dd th:text="${@bank.label(posting.kind)}"></dd></div>
+        <div><dt>Date and time</dt><dd th:text="${@bank.timestamp(posting.recordedAt)}"></dd></div>
+        <div th:if="${posting.sourceId != null}"><dt>Source account</dt><dd><a th:href="@{/accounts/{id}/(id=${posting.sourceId})}" th:text="${posting.sourceNumber}"></a><small th:text="${posting.sourceName}"></small></dd></div>
+        <div th:if="${posting.destinationId != null}"><dt>Destination account</dt><dd><a th:href="@{/accounts/{id}/(id=${posting.destinationId})}" th:text="${posting.destinationNumber}"></a><small th:text="${posting.destinationName}"></small></dd></div>
+        <div><dt>Recorded by</dt><dd th:text="${posting.actorEmail}"></dd></div>
+      </dl>
+    </section>
+    <section class="panel detail-panel" th:classappend="${posting.status == 'failed' ? 'result-failed' : 'result-success'}">
+      <h2>Transaction result</h2><p class="balance-value" th:text="${@bank.money(posting.amount, posting.currency)}"></p>
+      <th:block th:replace="~{components :: badge(${posting.status})}"></th:block>
+      <p class="result-reason" th:unless="${posting.reason.isEmpty()}" th:text="${posting.reason}"></p>
+    </section>
+  </div>
+</th:block>
+</html>

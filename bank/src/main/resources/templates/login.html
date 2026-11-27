@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: pageHead}"></head>
+<body class="sign-in">
+  <main class="sign-in-shell">
+    <div class="sign-in-art bank-surface-dark" aria-hidden="true">
+      <img class="sign-in-wordmark" src="/static/banking/BANK-reversed-logo.svg" width="350" height="104" alt="">
+      <div class="art-ring art-ring-one"></div><div class="art-ring art-ring-two"></div><div class="art-ring art-ring-three"></div>
+      <div class="art-mark"><img src="/static/banking/BANK-standalone-symbol.svg" width="96" height="96" alt=""></div>
+      <p>Banking operations</p>
+    </div>
+    <section class="sign-in-panel" aria-labelledby="sign-in-heading">
+      <img class="login-logo" src="/static/banking/BANK-primary-logo.svg" width="350" height="104" alt="BANK">
+      <h1 id="sign-in-heading">Sign in</h1>
+      <p class="page-description">Access the BANK administrator workspace.</p>
+      <form method="post" th:action="@{/login/}" class="form-stack">
+        <div class="notice notice-error" role="alert" th:if="${loginError != null}">
+          <th:block th:replace="~{components :: icon('alert-circle')}"></th:block> <span th:text="${loginError}"></span>
+        </div>
+        <div class="field">
+          <label for="id_email">Email address</label>
+          <input id="id_email" name="email" autocomplete="username" type="email" maxlength="254" required autofocus>
+        </div>
+        <div class="field">
+          <label for="id_password">Password</label>
+          <div class="password-field">
+            <input id="id_password" name="password" type="password" autocomplete="current-password" required>
+            <button hidden class="icon-button password-toggle" type="button" data-password-toggle
+                    aria-label="Show password" aria-pressed="false" aria-controls="id_password">
+              <span class="eye-show"><th:block th:replace="~{components :: icon('eye')}"></th:block></span>
+              <span class="eye-hide"><th:block th:replace="~{components :: icon('eye-off')}"></th:block></span>
+            </button>
+          </div>
+        </div>
+        <button type="submit" class="button button-primary sign-in-submit">Sign in</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

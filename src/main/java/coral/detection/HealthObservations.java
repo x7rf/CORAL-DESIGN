@@ -10,8 +10,8 @@ import org.springframework.stereotype.Repository;
 import coral.Db;
 
 /**
- * Health-check results for the target application (FR-02). The detector will add rows;
- * until the first one exists the dashboard shows "Awaiting first check".
+ * Health-check results for the target application (FR-02), written by {@link HealthMonitor}.
+ * Until the first one exists the dashboard shows "Awaiting first check".
  */
 @Repository
 public class HealthObservations {

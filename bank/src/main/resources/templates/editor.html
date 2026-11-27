@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: authenticated(~{::content})}">
+<th:block th:fragment="content">
+  <div class="page-header"><div><h1 th:text="${title}"></h1><p class="page-description" th:if="${!description.isEmpty()}" th:text="${description}"></p></div></div>
+  <div class="panel form-panel">
+    <form method="post" class="form-stack">
+      <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+      <th:block th:replace="~{components :: fields(${fields})}"></th:block>
+      <div class="form-actions"><a class="button button-secondary" th:href="${cancel}">Cancel</a><button type="submit" class="button button-primary" th:text="${submit}"></button></div>
+    </form>
+  </div>
+</th:block>
+</html>

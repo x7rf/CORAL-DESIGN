@@ -3,6 +3,7 @@ target/
 
 # Local data and credentials: never commit these
 data/
+bank-logs/
 *.db
 *.db-wal
 *.db-shm

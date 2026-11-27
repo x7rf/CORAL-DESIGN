@@ -15,6 +15,7 @@ WORKDIR /app
 RUN useradd --system --uid 10001 coral && mkdir -p /app/data /app/config && chown coral /app/data
 COPY --from=build /src/target/coral.jar /app/coral.jar
 COPY config/coral.yml /app/config/coral.yml
+COPY catalogue/ /app/catalogue/
 USER coral
 ENV CORAL_DATA_DIR=/app/data
 EXPOSE 8080

@@ -1,0 +1,12 @@
+# CORAL's catalogue of known problem types (FR-03). Compose mounts this folder read-only at /app/catalogue.
+#
+#   name           the problem type a matching cycle gets
+#   detectionRule  a Java regular expression, searched in an ERROR log entry's message and stack trace
+#   test           the targeted test in catalogue/tests/<test>.java. It is kept out of the bank's own suite,
+#                  fails on the faulty code and passes once the fault is fixed (D-01). Gemini never sees it.
+#
+# An unhandled error (ERROR with a stack trace) that matches no rule opens a cycle of type UNMATCHED (FR-05).
+
+- name: STATEMENT_MONTH_ROLLOVER
+  detectionRule: 'java\.time\.DateTimeException: Invalid value for MonthOfYear.*: 13'
+  test: StatementMonthRolloverTest

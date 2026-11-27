@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: authenticated(~{::content})}">
+<th:block th:fragment="content">
+  <div class="page-header">
+    <div><h1>Dashboard</h1><p class="page-description">Monitor account balances and recent banking activity.</p></div>
+    <th:block th:replace="~{components :: moneyMenu(null)}"></th:block>
+  </div>
+  <div class="metrics">
+    <section class="metric metric-balance">
+      <div class="metric-icon"><th:block th:replace="~{components :: icon('accounts')}"></th:block></div>
+      <h2>Total account balances</h2><p class="balance-value" th:text="${@bank.money(totals.balance)}"></p>
+      <p class="metric-note">Across all accounts</p>
+    </section>
+    <section class="metric">
+      <div class="metric-icon"><th:block th:replace="~{components :: icon('customers')}"></th:block></div>
+      <h2>Customers</h2><p class="metric-value" th:text="${totals.customers}"></p><a href="/customers/">View customers</a>
+    </section>
+    <section class="metric">
+      <div class="metric-icon"><th:block th:replace="~{components :: icon('accounts')}"></th:block></div>
+      <h2>Accounts</h2><p class="metric-value" th:text="${totals.accounts}"></p><a href="/accounts/">View accounts</a>
+    </section>
+    <section class="metric">
+      <div class="metric-icon"><th:block th:replace="~{components :: icon('transactions')}"></th:block></div>
+      <h2>Transactions</h2><p class="metric-value" th:text="${totals.transactions}"></p><a href="/transactions/">View transactions</a>
+    </section>
+  </div>
+  <section class="panel record-panel">
+    <div class="section-heading"><h2>Recent transactions</h2><div class="page-actions"><a class="button button-secondary" href="/reports/top-customers/">Top customers</a><a class="button button-secondary" href="/transactions/">View all</a></div></div>
+    <th:block th:replace="~{tables :: postings(${postings})}"></th:block>
+  </section>
+</th:block>
+</html>

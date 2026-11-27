@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: pageHead}"></head>
+<body class="sign-in">
+  <main class="panel form-panel">
+    <img class="error-logo" src="/static/banking/BANK-primary-logo.svg" width="125" height="37" alt="BANK">
+    <h1 th:switch="${status}">
+      <span th:case="403">Request could not be verified</span>
+      <span th:case="404">Page not found</span>
+      <span th:case="*">Request could not be completed</span>
+    </h1>
+    <p th:if="${status == 403}">Reload the form before trying again. Sign in again if your session has ended.</p>
+    <div class="form-actions"><a class="button button-primary" href="/">Go to dashboard</a></div>
+  </main>
+</body>
+</html>

@@ -7,3 +7,13 @@ coral:
   stage-time-limit: 5m         # longest a repair stage may run before it counts as a failed attempt (10s to 1h)
   observation-period: 2m       # how long a deployed patch is watched before Healed (at least one check interval, at most 1h)
   display-time-zone: Asia/Riyadh   # time zone for times shown on the dashboard (IANA name)
+
+  # The application CORAL watches: the synthetic Banking System (see bank/README.md).
+  # Docker Compose overrides health-url and log-file with the in-container addresses.
+  target:
+    health-url: http://localhost:8000/health   # 200 with {"status":"UP"} counts as OK (D-08)
+    health-timeout: 2s                         # no complete reply in this time is a failed check (D-08)
+    log-file: bank-logs/bank.log               # the bank's JSON log, one entry per line
+    log-poll-interval: 1s                      # how often new log lines are read (at most health-check-interval, NFR-02)
+    catalogue: catalogue/problem-types.yml     # known problem types (FR-03), read-only
+    app-package: bank.                         # the bank's own classes, used to name a cycle after its top frame

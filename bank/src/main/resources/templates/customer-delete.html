@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: authenticated(~{::content})}">
+<th:block th:fragment="content">
+  <a class="back-link" th:href="@{/customers/{id}/(id=${customer.id})}">Customer details</a>
+  <div class="page-header"><h1>Delete customer</h1></div>
+  <div class="panel form-panel">
+    <th:block th:if="${customer.accountCount > 0}">
+      <div class="notice notice-info"><th:block th:replace="~{components :: icon('lock')}"></th:block> This customer has linked bank accounts and cannot be deleted.</div>
+      <p><strong th:text="${customer.fullName}"></strong> · <span th:text="${customer.customerId}"></span></p>
+      <div class="form-actions"><a class="button button-secondary" th:href="@{/customers/{id}/(id=${customer.id})}">Back to customer</a></div>
+    </th:block>
+    <th:block th:if="${customer.accountCount == 0}">
+      <p class="confirm-copy">Delete <strong th:text="${customer.fullName}"></strong> (<span th:text="${customer.customerId}"></span>)? This permanently removes the customer record.</p>
+      <form method="post" class="form-actions" th:action="@{/customers/{id}/delete/(id=${customer.id})}">
+        <a class="button button-secondary" th:href="@{/customers/{id}/(id=${customer.id})}">Cancel</a>
+        <button type="submit" class="button button-danger"><th:block th:replace="~{components :: icon('trash')}"></th:block> Delete customer</button>
+      </form>
+    </th:block>
+  </div>
+</th:block>
+</html>

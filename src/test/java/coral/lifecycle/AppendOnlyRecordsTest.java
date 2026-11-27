@@ -25,7 +25,7 @@ import coral.deployment.DeploymentEvents;
 import coral.repair.Patches;
 
 /** NFR-07: saved patch and deployment records (and the audit trail) reject UPDATE and DELETE in the database itself. */
-@SpringBootTest(properties = "coral.worker.enabled=false")
+@SpringBootTest(properties = {"coral.worker.enabled=false", "coral.target.enabled=false"})
 class AppendOnlyRecordsTest {
 
     private static final String DB = TestDatabase.freshUrl("append-only");

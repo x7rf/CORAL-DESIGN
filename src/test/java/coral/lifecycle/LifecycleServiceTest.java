@@ -41,7 +41,7 @@ import coral.repair.Patches;
 import coral.worker.WorkKind;
 import coral.worker.WorkQueue;
 
-@SpringBootTest(properties = "coral.worker.enabled=false")
+@SpringBootTest(properties = {"coral.worker.enabled=false", "coral.target.enabled=false"})
 @ExtendWith(OutputCaptureExtension.class)
 class LifecycleServiceTest {
 

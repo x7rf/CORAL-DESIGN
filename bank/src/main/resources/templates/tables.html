@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<th:block th:fragment="customers(rows)">
+  <div th:unless="${rows.isEmpty()}" class="table-region" role="region" aria-label="Customer table" tabindex="0">
+    <table><caption class="sr-only">Customers</caption>
+      <thead><tr><th scope="col">Customer</th><th scope="col">Customer ID</th><th scope="col">Email</th><th scope="col">Phone</th><th scope="col" class="number-cell">Accounts</th></tr></thead>
+      <tbody><tr th:each="row : ${rows}">
+        <th scope="row"><a th:href="@{/customers/{id}/(id=${row.id})}" th:text="${row.fullName}"></a></th>
+        <td th:text="${row.customerId}"></td><td th:text="${row.email}"></td><td th:text="${row.phone}"></td><td class="number-cell" th:text="${row.accountCount}"></td>
+      </tr></tbody>
+    </table>
+  </div>
+  <div th:if="${rows.isEmpty()}" class="empty-state">
+    <div class="empty-icon"><th:block th:replace="~{components :: icon('customers')}"></th:block></div>
+    <h2>No customers yet</h2><p><a href="/customers/new/">Register a customer</a> to get started.</p>
+  </div>
+</th:block>
+<th:block th:fragment="accounts(rows, hideOwner)">
+  <div th:unless="${rows.isEmpty()}" class="table-region" role="region" aria-label="Account table" tabindex="0">
+    <table><caption class="sr-only">Bank accounts</caption>
+      <thead><tr><th scope="col">Account number</th><th scope="col" th:unless="${hideOwner}">Customer</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col" class="number-cell">Balance</th></tr></thead>
+      <tbody><tr th:each="row : ${rows}">
+        <th scope="row"><a th:href="@{/accounts/{id}/(id=${row.id})}" th:text="${row.number}"></a></th>
+        <td th:unless="${hideOwner}" th:text="${row.owner}"></td>
+        <td th:text="${@bank.label(row.kind)}"></td><td><th:block th:replace="~{components :: badge(${row.status})}"></th:block></td>
+        <td class="number-cell" th:text="${@bank.money(row.balance)}"></td>
+      </tr></tbody>
+    </table>
+  </div>
+  <div th:if="${rows.isEmpty()}" class="empty-state">
+    <div class="empty-icon"><th:block th:replace="~{components :: icon('accounts')}"></th:block></div>
+    <h2>No accounts yet</h2><p>Accounts will appear here when they are opened.</p>
+  </div>
+</th:block>
+<th:block th:fragment="postings(rows)">
+  <div th:unless="${rows.isEmpty()}" class="table-region" role="region" aria-label="Transaction table" tabindex="0">
+    <table><caption class="sr-only">Transaction records</caption>
+      <thead><tr><th scope="col">Reference</th><th scope="col">Type</th><th scope="col">Accounts</th><th scope="col">Date</th><th scope="col">Status</th><th scope="col" class="number-cell">Amount</th></tr></thead>
+      <tbody><tr th:each="row : ${rows}">
+        <th scope="row"><a th:href="@{/transactions/{id}/(id=${row.id})}" th:text="${row.reference}"></a></th>
+        <td th:text="${@bank.label(row.kind)}"></td>
+        <td class="transaction-accounts">
+          <span th:if="${row.sourceId != null}"><small th:if="${row.destinationId != null}">From </small><th:block th:text="${row.sourceNumber}"></th:block></span>
+          <span th:if="${row.destinationId != null}"><small th:if="${row.sourceId != null}">To </small><th:block th:text="${row.destinationNumber}"></th:block></span>
+        </td>
+        <td class="nowrap" th:text="${@bank.date(row.recordedAt)}"></td>
+        <td><th:block th:replace="~{components :: badge(${row.status})}"></th:block></td>
+        <td class="number-cell" th:text="${@bank.money(row.amount, row.currency)}"></td>
+      </tr></tbody>
+    </table>
+  </div>
+  <div th:if="${rows.isEmpty()}" class="empty-state">
+    <div class="empty-icon"><th:block th:replace="~{components :: icon('transactions')}"></th:block></div>
+    <h2>No transactions yet</h2><p>Recorded transactions will appear here.</p>
+  </div>
+</th:block>
+</body>
+</html>

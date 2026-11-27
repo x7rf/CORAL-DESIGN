@@ -55,6 +55,27 @@
         </th:block>
       </section>
 
+      <section class="card" id="evidence" aria-labelledby="evid-title">
+        <div class="card-head"><h2 id="evid-title">Evidence</h2>
+          <span class="subtle" th:if="${firstEvidence != null}" th:text="|${evidenceTotal} log ${evidenceTotal == 1 ? 'entry' : 'entries'} · first ${@display.time(firstEvidence.loggedAt)} · last ${@display.time(lastEvidence.loggedAt)}|">entries</span></div>
+        <p class="subtle" th:if="${firstEvidence == null}">No log evidence is attached to this cycle.</p>
+        <p class="detected-in" th:if="${detectionLatency != null}"><svg th:replace="~{fragments/layout :: icon('clock')}"></svg>
+          <span>Detected <strong th:text="${@display.seconds(detectionLatency)}">0.5 s</strong> after the first log entry <span class="subtle" th:text="|(NFR-02 limit: one health-check interval, ${@display.duration(healthCheckInterval)})|">limit</span></span></p>
+        <p class="subtle" th:if="${evidenceTotal > evidence.size()}" th:text="|Showing the latest ${evidence.size()} of ${evidenceTotal} entries.|">Showing</p>
+        <ul class="log" role="list" th:unless="${evidence.isEmpty()}">
+          <li th:each="e : ${evidence}"><time th:datetime="${@display.iso(e.loggedAt)}" th:text="${@display.timeMillis(e.loggedAt)}">00:00:00.000</time><span class="lvl" th:text="${e.level}">ERROR</span><span class="msg" th:text="${e.exception != null ? e.exception : e.message}">message</span></li>
+        </ul>
+        <th:block th:if="${trace != null}">
+          <div class="code-toolbar"><span class="subtle">Stack trace, first occurrence · bank frames in bold</span>
+            <button type="button" class="btn btn-secondary btn-sm toggle" aria-pressed="true" data-wrap="trace-1"><svg th:replace="~{fragments/layout :: iconSm('wrap')}"></svg>Wrap lines</button></div>
+          <div class="code-block trace" id="trace-1" role="region" aria-label="Stack trace" tabindex="0"><code><span th:each="f : ${trace}" th:class="|frame ${f.kind}|" th:text="${f.text}">frame</span></code></div>
+          <details class="disclose">
+            <summary><svg class="icon chev" aria-hidden="true"><use href="/icons/sprite.svg#i-chevron-down"></use></svg><th:block th:text="|Show the full stack trace (${fullTrace.size()} lines)|">Show</th:block></summary>
+            <div class="code-block out" role="region" aria-label="Full stack trace" tabindex="0"><code><span class="out-line" th:each="l : ${fullTrace}" th:text="${l}">line</span></code></div>
+          </details>
+        </th:block>
+      </section>
+
       <section class="review" aria-label="Validation and decision">
         <div class="card review-card">
           <div class="validation">

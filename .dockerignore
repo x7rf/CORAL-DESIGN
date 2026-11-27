@@ -6,3 +6,6 @@ data/
 .env
 .git/
 docs/
+bank/
+scripts/
+bank-logs/

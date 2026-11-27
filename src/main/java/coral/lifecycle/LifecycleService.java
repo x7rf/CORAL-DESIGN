@@ -100,19 +100,33 @@ public class LifecycleService {
         };
     }
 
+    /** The result of {@link #openOrJoin}: the cycle, and whether this call opened it. */
+    public record Opening(RepairCycle cycle, boolean opened) {
+    }
+
     /** FR-04: opens a Detected cycle, or returns the unfinished cycle that already has this problem and message. */
     @Transactional
     public RepairCycle open(String problemType, String title, String errorMessage) {
+        return openOrJoin(problemType, title, errorMessage, "Evidence matched " + problemType).cycle();
+    }
+
+    /**
+     * FR-04 and D-09: returns the unfinished cycle with the same problem type and error message (digits masked),
+     * or opens a new Detected cycle as {@code system} with the given note and queues its first job.
+     * A cycle in a final status never matches, so a repeat after it ends opens a new cycle.
+     */
+    @Transactional
+    public Opening openOrJoin(String problemType, String title, String errorMessage, String note) {
         String key = dedupKey(problemType, errorMessage);
         Optional<RepairCycle> existing = cycles.findUnfinishedByDedupKey(key);
         if (existing.isPresent()) {
-            return existing.get();
+            return new Opening(existing.get(), false);
         }
         Instant now = clock.instant();
         long id = cycles.insert(problemType, title, errorMessage, key, now);
-        cycles.insertStatusChange(id, null, DETECTED, SYSTEM, now, "Evidence matched " + problemType);
+        cycles.insertStatusChange(id, null, DETECTED, SYSTEM, now, note);
         work.enqueue(id, WorkKind.ANALYZE);
-        return get(id);
+        return new Opening(get(id), true);
     }
 
     /** General status change. {@code expected} guards against acting on an out-of-date view (null skips the check). */

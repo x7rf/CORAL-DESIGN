@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:fragment="authenticated(content)">
+<head th:fragment="pageHead">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title th:text="${(title ?: 'BANK Admin') + ' | BANK'}">BANK Admin</title>
+  <link rel="icon" href="/static/banking/BANK-standalone-symbol.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/banking/bank-tokens.css">
+  <link rel="stylesheet" href="/static/banking/app.css">
+  <script src="/static/banking/app.js" defer></script>
+</head>
+<body>
+<a href="#main" class="skip-link">Skip to content</a>
+<div class="layout" id="layout">
+  <aside class="sidebar bank-surface-dark" id="primary-sidebar">
+    <a class="brand" href="/" aria-label="BANK dashboard">
+      <img class="brand-full" src="/static/banking/BANK-reversed-logo.svg" width="350" height="104" alt="">
+      <span class="brand-compact"><img src="/static/banking/BANK-standalone-symbol.svg" width="96" height="96" alt=""></span>
+    </a>
+    <nav aria-label="Main">
+      <a href="/" th:attr="aria-current=${section == 'dashboard' ? 'page' : null}" aria-label="Dashboard">
+        <th:block th:replace="~{components :: icon('dashboard')}"></th:block><span>Dashboard</span></a>
+      <a href="/customers/" th:attr="aria-current=${section == 'customers' ? 'page' : null}" aria-label="Customers">
+        <th:block th:replace="~{components :: icon('customers')}"></th:block><span>Customers</span></a>
+      <a href="/accounts/" th:attr="aria-current=${section == 'accounts' ? 'page' : null}" aria-label="Accounts">
+        <th:block th:replace="~{components :: icon('accounts')}"></th:block><span>Accounts</span></a>
+      <a href="/transactions/" th:attr="aria-current=${section == 'transactions' ? 'page' : null}" aria-label="Transactions">
+        <th:block th:replace="~{components :: icon('transactions')}"></th:block><span>Transactions</span></a>
+    </nav>
+    <div class="sidebar-footer"><th:block th:replace="~{components :: icon('lock')}"></th:block><span>Administrator workspace</span></div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button type="button" class="icon-button sidebar-toggle" data-sidebar-toggle aria-label="Toggle navigation"
+                aria-controls="primary-sidebar" aria-expanded="true" hidden><th:block th:replace="~{components :: icon('menu')}"></th:block></button>
+        <span class="topbar-label">Banking operations</span>
+      </div>
+      <details class="popover identity">
+        <summary aria-label="Administrator menu">
+          <span class="avatar" aria-hidden="true" th:text="${#strings.toUpperCase(#strings.substring(administrator.email,0,1))}"></span>
+          <span class="identity-label">Administrator</span><th:block th:replace="~{components :: icon('chevron-down')}"></th:block>
+        </summary>
+        <div class="popover-panel">
+          <p class="profile-email" th:text="${administrator.email}"></p>
+          <form method="post" th:action="@{/logout/}">
+            <button class="menu-button" type="submit"><th:block th:replace="~{components :: icon('log-out')}"></th:block> Log out</button>
+          </form>
+        </div>
+      </details>
+    </header>
+    <main id="main" tabindex="-1">
+      <div class="notices" th:if="${notice != null || errorNotice != null}">
+        <div class="notice notice-success" role="status" th:if="${notice != null}">
+          <th:block th:replace="~{components :: icon('check-circle')}"></th:block> <span th:text="${notice}"></span>
+        </div>
+        <div class="notice notice-error" role="alert" th:if="${errorNotice != null}">
+          <th:block th:replace="~{components :: icon('alert-circle')}"></th:block> <span th:text="${errorNotice}"></span>
+        </div>
+      </div>
+      <th:block th:replace="${content}"></th:block>
+    </main>
+  </div>
+</div>
+</body>
+</html>

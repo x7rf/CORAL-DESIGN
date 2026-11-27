@@ -161,6 +161,45 @@ CREATE TABLE IF NOT EXISTS health_check (
 )
 @@
 
+-- Every entry collected from the target's log (FR-01), one row per occurrence.
+-- occurrence_key = log file fingerprint + byte offset of the line, so re-reading the same file never adds a row twice,
+-- while two identical messages at different offsets stay two rows. cycle_id is set when the entry opened or joined a cycle.
+CREATE TABLE IF NOT EXISTS evidence (
+    id             INTEGER PRIMARY KEY,
+    occurrence_key TEXT NOT NULL UNIQUE,
+    source         TEXT NOT NULL,
+    logged_at      TEXT NOT NULL,
+    collected_at   TEXT NOT NULL,
+    level          TEXT NOT NULL,
+    logger         TEXT,
+    thread         TEXT,
+    message        TEXT NOT NULL,
+    exception      TEXT,
+    stack_trace    TEXT,
+    problem_type   TEXT,
+    cycle_id       INTEGER REFERENCES repair_cycle (id),
+    CHECK ((problem_type IS NULL) = (cycle_id IS NULL))
+)
+@@
+CREATE INDEX IF NOT EXISTS evidence_by_cycle ON evidence (cycle_id, id)
+@@
+CREATE TRIGGER IF NOT EXISTS evidence_no_update BEFORE UPDATE ON evidence
+BEGIN SELECT RAISE(ABORT, 'evidence records are append-only'); END
+@@
+CREATE TRIGGER IF NOT EXISTS evidence_no_delete BEFORE DELETE ON evidence
+BEGIN SELECT RAISE(ABORT, 'evidence records are append-only'); END
+@@
+
+-- How far each log source has been read: saved in the same transaction as the evidence it covers.
+-- fingerprint = SHA-256 of the file's first line; a different first line means the file was rotated or replaced.
+CREATE TABLE IF NOT EXISTS ingestion_cursor (
+    source      TEXT PRIMARY KEY,
+    fingerprint TEXT NOT NULL,
+    byte_offset INTEGER NOT NULL CHECK (byte_offset >= 0),
+    updated_at  TEXT NOT NULL
+)
+@@
+
 CREATE TRIGGER IF NOT EXISTS status_change_no_update BEFORE UPDATE ON status_change
 BEGIN SELECT RAISE(ABORT, 'status_change records are append-only'); END
 @@

@@ -3,6 +3,7 @@ package coral.web;
 import static coral.lifecycle.LifecycleService.SYSTEM;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
@@ -13,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Instant;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeAll;
@@ -33,10 +35,13 @@ import coral.lifecycle.LifecycleService;
 import coral.lifecycle.PatchReviewRepository;
 import coral.lifecycle.RepairCycle;
 import coral.lifecycle.RiskLevel;
+import coral.detection.EvidenceIngestor;
+import coral.detection.EvidenceRepository;
+import coral.detection.LogEntry;
 import coral.repair.Patches;
 
 /** FR-14, FR-24, FR-25 through the web: list, history, approve and reject. */
-@SpringBootTest(properties = "coral.worker.enabled=false")
+@SpringBootTest(properties = {"coral.worker.enabled=false", "coral.target.enabled=false"})
 class CycleWebTest {
 
     private static final String DB = TestDatabase.freshUrl("cycles-web");
@@ -51,6 +56,7 @@ class CycleWebTest {
     @Autowired LifecycleService lifecycle;
     @Autowired Patches patches;
     @Autowired PatchReviewRepository reviews;
+    @Autowired EvidenceIngestor ingestor;
     MockMvc mvc;
 
     @BeforeAll
@@ -116,6 +122,29 @@ class CycleWebTest {
                 .andExpect(redirectedUrl("/login?expired"));
         assertThat(lifecycle.get(cycle.id()).status()).isEqualTo(CycleStatus.AWAITING_APPROVAL);
         assertThat(reviews.forPatch(patches.latestFor(cycle.id()).orElseThrow().id())).as("no decision recorded").isEmpty();
+    }
+
+    @Test
+    void historyShowsTheEvidenceStackTraceAndDetectionTime() throws Exception {
+        String tag = TestDatabase.uniqueTag();
+        String exception = "java.lang.IndexOutOfBoundsException: toIndex = 5 " + tag;
+        String trace = exception + "\n\tat java.base/java.util.ArrayList.subList(ArrayList.java:1190)\n"
+                + "\tat bank.admin.ReportService.topCustomers(ReportService.java:27)\n"
+                + "\tat org.springframework.web.method.support.InvocableHandlerMethod.doInvoke(InvocableHandlerMethod.java:258)\n"
+                + "\tat org.springframework.web.servlet.DispatcherServlet.doDispatch(DispatcherServlet.java:1089)\n";
+        LogEntry entry = new LogEntry(Instant.now().minusMillis(700), "ERROR", "tomcat", "http-exec-1", "Servlet.service() threw " + tag, trace);
+        var result = ingestor.ingest("bank.log", "web-test:" + tag, entry, new EvidenceRepository.Cursor("web-" + tag, "f", 1));
+
+        mvc.perform(get("/cycles/" + result.cycleId()).with(user(USER))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("ReportService.topCustomers() throws IndexOutOfBoundsException")))
+                .andExpect(content().string(containsString("unmatched error")))
+                .andExpect(content().string(containsString("1 log entry")))
+                .andExpect(content().string(containsString(exception)))
+                .andExpect(content().string(containsString("<span class=\"frame app\">   at bank.admin.ReportService.topCustomers(ReportService.java:27)</span>")))
+                .andExpect(content().string(containsString("2 framework frames hidden")))
+                .andExpect(content().string(containsString("Show the full stack trace (5 lines)")))
+                .andExpect(content().string(matchesPattern("(?s).*Detected <strong>0\\.[0-9]{2} s</strong> after the first log entry.*")))
+                .andExpect(content().string(containsString("Unhandled error matched no catalogue rule")));
     }
 
     @Test

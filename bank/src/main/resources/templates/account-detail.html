@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: authenticated(~{::content})}">
+<th:block th:fragment="content">
+  <a class="back-link" href="/accounts/">Accounts</a>
+  <div class="page-header"><div><h1 th:text="|Account ${account.number}|"></h1><p class="page-description" th:text="|${@bank.label(account.kind)} account|"></p></div>
+    <div class="page-actions">
+      <a class="button button-secondary" th:href="@{/accounts/{id}/statements/{m}/(id=${account.id},m=${currentMonth})}"><th:block th:replace="~{components :: icon('calendar')}"></th:block> Monthly statement</a>
+      <a class="button button-secondary" th:href="@{/accounts/{id}/edit/(id=${account.id})}"><th:block th:replace="~{components :: icon('edit')}"></th:block> Edit account</a>
+      <th:block th:if="${account.status == 'active'}"><th:block th:replace="~{components :: moneyMenu(${account.number})}"></th:block></th:block>
+    </div>
+  </div>
+  <div class="details-grid">
+    <section class="panel detail-panel"><h2>Account information</h2>
+      <dl class="details-list">
+        <div><dt>Account number</dt><dd th:text="${account.number}"></dd></div>
+        <div><dt>Owner</dt><dd><a th:href="@{/customers/{id}/(id=${account.customerId})}" th:text="${account.owner}"></a></dd></div>
+        <div><dt>Account type</dt><dd th:text="${@bank.label(account.kind)}"></dd></div>
+        <div><dt>Status</dt><dd><th:block th:replace="~{components :: badge(${account.status})}"></th:block></dd></div>
+        <div><dt>Opened</dt><dd th:text="${@bank.date(account.openedAt)}"></dd></div>
+      </dl>
+    </section>
+    <section class="panel detail-panel highlight-panel"><h2>Current balance</h2><p class="balance-value" th:text="${@bank.money(account.balance)}"></p></section>
+  </div>
+  <section class="panel record-panel">
+    <div class="section-heading"><h2>Recent transactions</h2><a class="button button-secondary" th:href="@{/transactions/(q=${account.number})}">View all</a></div>
+    <th:block th:replace="~{tables :: postings(${postings})}"></th:block>
+  </section>
+</th:block>
+</html>

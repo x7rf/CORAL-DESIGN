@@ -25,6 +25,7 @@ Each point ends with one of two labels:
 | D-17 | Final demo values for the four settings, after timing the demo laptop |
 | D-19 | The technology stack |
 | D-20 | Who takes each role, and the submission deadline from the department |
+| D-21 | Whether the validator may start a throwaway PostgreSQL for the bank's regression suite |
 
 ---
 
@@ -217,8 +218,14 @@ Each point ends with one of two labels:
 **Proposal**
 - **What health checks do.** CORAL records health results, shows them on the dashboard, and uses them during observation (FR-19 and FR-20).
 - **Outside observation.** A failed health check opens no cycle. This follows FR-04 and Figure 2. An application that is down produces no evidence to repair.
-- **Reading evidence.** CORAL reads new evidence on the same tick as each health check, which meets NFR-02 by design.
+- **Reading evidence.** CORAL reads new evidence at least once per health-check interval, which meets NFR-02 by design.
 - **What counts as OK.** HTTP 200 with status `UP` within 2 s. Anything else, including a timeout, counts as a failed check.
+
+**Update (Prompt 04).** Evidence is now read every second, on its own thread, instead of on the health-check tick.
+- *Why.* A health check can wait up to 2 s for its timeout. With a shared tick, detection could take the interval plus that wait, which is just over 10 s.
+- *The setting.* `coral.target.log-poll-interval`, default `1s`. CORAL refuses to start if it is longer than the health-check interval.
+- *Threads.* Health checks, log collection and the repair worker each have their own thread, so a long repair job delays neither.
+- *Measured.* Over 10 runs of S1 on the Compose stack, the time from the bank's log line to the saved Detected status was at most 0.90 s.
 
 **Label:** Team assumption.
 
@@ -235,6 +242,16 @@ Each point ends with one of two labels:
 **Proposal**
 - **Duplicate key.** Problem type + exception class + the message with digits replaced by `#`.
 - **Reading the log.** Each log line is read once, tracked by file offset, and belongs to at most one cycle.
+- **Which entries open a cycle (implemented in Prompt 04).**
+  - Only `ERROR` entries can open a cycle.
+  - A catalogue rule is searched in the entry's message and stack trace.
+  - With no rule match, an entry needs a stack trace to count as an unhandled error, and opens an Unmatched cycle.
+  - A `WARN`, even with a stack trace, is a handled warning and stays evidence only. So does any `INFO` line.
+- **Occurrences (implemented in Prompt 04).**
+  - Each line's key is the SHA-256 of the file's first line plus the line's byte offset. Two identical messages therefore stay two evidence rows.
+  - The reading position is saved in the same transaction as the evidence.
+  - A restart, or a replay from the start, never stores a line twice or opens a second cycle for it.
+  - A changed first line, or a file shorter than the saved position, means the log was rotated. The new file is then read from the start.
 - **Matching lines.** Lines that match an unfinished cycle are attached to it.
 - **Repeats after a cycle ends.** A repeat after a cycle reaches a final status opens a new cycle, as v14 requires. Demo traffic comes from the scenario runner, so this cannot loop forever.
 - **If loops appear in testing.** We would propose a cooldown, which would be a new requirement.
@@ -513,3 +530,21 @@ Each member reviews another member's pull requests, so all three can explain the
 **Proposal: deadline.** v14 says only "the official graduation-project submission deadline set by the department". No date is given, so it stays **OPEN**.
 
 **Label:** Needs team decision. Name a person for each of R1–R3, and confirm the date with the department.
+
+### D-21 · The bank's regression suite needs a database inside the validator
+
+**Source**
+- FR-07 and FR-09 (p.1)
+- D-01 and D-14
+
+**Gap**
+- The bank's main regression test (`AdminWebTest`) runs the whole app against PostgreSQL. Without a database it is skipped.
+- D-14 gives the sandbox no network and no database credentials. A baseline there would quietly skip the main test.
+
+**Proposal**
+- Each baseline or validation run gets its own throwaway `postgres:16` container. The validator and that container share a new Docker network created with `--internal`, so it has no route to the internet, the bank or `bank-db`.
+- The database password is generated for the run. Both containers are removed afterwards.
+- Memory: add about 100 MB to the D-14 sandbox peak.
+- [`scripts/baseline-check.sh`](../scripts/baseline-check.sh) already does this for the S1 baseline on the host. It fails the baseline if any suite test was skipped.
+
+**Label:** Needs team decision. R2 should confirm before Prompt 05 builds the validator.

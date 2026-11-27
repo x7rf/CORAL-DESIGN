@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: authenticated(~{::content})}">
+<th:block th:fragment="content">
+  <a class="back-link" href="/transactions/">Transactions</a>
+  <div class="page-header"><div><h1 th:text="${title}"></h1><p class="page-description">Check the accounts and amount before submitting.</p></div></div>
+  <section class="panel form-panel">
+    <dl class="details-list">
+      <div th:if="${review.sourceId != null}"><dt>Source account</dt><dd><th:block th:text="${review.sourceNumber}"></th:block><small th:text="${review.sourceName}"></small></dd></div>
+      <div th:if="${review.destinationId != null}"><dt>Destination account</dt><dd><th:block th:text="${review.destinationNumber}"></th:block><small th:text="${review.destinationName}"></small></dd></div>
+      <div><dt>Amount</dt><dd class="number-cell" th:text="${@bank.money(review.amount, review.currency)}"></dd></div>
+    </dl>
+    <form method="post" th:action="@{/transactions/review/{id}/confirm/(id=${review.id})}" class="form-actions" data-posting-form>
+      <a class="button button-secondary" href="/transactions/">Cancel</a>
+      <button class="button button-primary" type="submit" th:text="|Confirm ${review.kind}|"></button>
+      <span class="sr-only" role="status" data-posting-status></span>
+    </form>
+  </section>
+</th:block>
+</html>
