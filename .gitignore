@@ -1,0 +1,15 @@
+# Build output
+target/
+
+# Local data and credentials: never commit these
+data/
+*.db
+*.db-wal
+*.db-shm
+.env
+
+# Editors and OS
+.idea/
+*.iml
+.vscode/
+.DS_Store

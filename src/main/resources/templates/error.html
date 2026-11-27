@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Something went wrong')}"></head>
+<body>
+<main class="signin-page">
+  <div class="card signin-card">
+    <svg th:replace="~{fragments/layout :: logo}"></svg>
+    <h1 th:text="${status == 403} ? 'Not allowed' : (${status == 404} ? 'Page not found' : 'Something went wrong')">Something went wrong</h1>
+    <p class="lede" th:if="${status == 403}">Your session may have ended or the form was out of date. Go back, reload the page and try again.</p>
+    <p class="lede" th:if="${status == 404}">There is no page at this address.</p>
+    <p class="lede" th:unless="${status == 403 or status == 404}">CORAL could not complete the request. The details are in the server log.</p>
+    <a class="btn btn-primary" href="/">Go to the overview</a>
+  </div>
+</main>
+</body>
+</html>

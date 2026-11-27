@@ -1,0 +1,9 @@
+# CORAL runtime settings (FR-29).
+# Durations need a unit: s = seconds, m = minutes, h = hours (a bare number means seconds).
+# CORAL checks every value when it starts and refuses to start if one is missing or out of range.
+coral:
+  health-check-interval: 10s   # how often the target's health endpoint is checked (1s to 10m)
+  attempt-limit: 3             # failed patch attempts before a cycle becomes Unresolved (1 to 10)
+  stage-time-limit: 5m         # longest a repair stage may run before it counts as a failed attempt (10s to 1h)
+  observation-period: 2m       # how long a deployed patch is watched before Healed (at least one check interval, at most 1h)
+  display-time-zone: Asia/Riyadh   # time zone for times shown on the dashboard (IANA name)

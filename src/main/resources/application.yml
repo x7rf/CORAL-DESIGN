@@ -1,0 +1,37 @@
+# Framework settings. CORAL's own settings live in config/coral.yml (FR-29).
+spring:
+  application:
+    name: coral
+  config:
+    import: optional:file:./config/coral.yml
+  datasource:
+    # SQLite file in ./data (a Docker volume in Compose), so data survives restarts.
+    url: jdbc:sqlite:${CORAL_DATA_DIR:data}/coral.db
+    driver-class-name: org.sqlite.JDBC
+    hikari:
+      # One connection: SQLite allows one writer at a time, and this keeps every write serialised.
+      maximum-pool-size: 1
+      connection-init-sql: PRAGMA foreign_keys = ON
+  sql:
+    init:
+      mode: always
+      separator: "@@"
+  thymeleaf:
+    cache: true
+
+server:
+  port: 8080
+  error:
+    whitelabel:
+      enabled: false
+  servlet:
+    session:
+      timeout: 8h
+      cookie:
+        http-only: true
+        same-site: lax
+
+logging:
+  level:
+    root: INFO
+    coral: INFO

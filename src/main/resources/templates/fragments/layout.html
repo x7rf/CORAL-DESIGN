@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<!-- Shared pieces of every page. See docs/design.md §5 for the components. -->
+
+<head th:fragment="head(title)">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title th:text="${title} + ' · CORAL'">CORAL</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/coral.css">
+  <script src="/js/coral.js" defer></script>
+</head>
+
+<body>
+
+<svg th:fragment="icon(name)" class="icon" aria-hidden="true"><use th:href="|/icons/sprite.svg#i-${name}|"></use></svg>
+
+<svg th:fragment="iconSm(name)" class="icon icon-sm" aria-hidden="true"><use th:href="|/icons/sprite.svg#i-${name}|"></use></svg>
+
+<svg th:fragment="logo" class="logo" viewBox="0 0 147.7 36.5" role="img" aria-label="CORAL"><use href="/icons/sprite.svg#coral-logo"></use></svg>
+
+<fieldset th:fragment="themeSwitch(name, extraClass)" th:class="|theme-switch ${extraClass}|">
+  <legend class="sr-only">Colour theme</legend>
+  <label><input type="radio" th:name="${name}" value="system" data-theme-choice="system" th:checked="${theme == 'system'}"><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#i-monitor"></use></svg><span class="ts-label">System</span></label>
+  <label><input type="radio" th:name="${name}" value="light" data-theme-choice="light" th:checked="${theme == 'light'}"><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#i-sun"></use></svg><span class="ts-label">Light</span></label>
+  <label><input type="radio" th:name="${name}" value="dark" data-theme-choice="dark" th:checked="${theme == 'dark'}"><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#i-moon"></use></svg><span class="ts-label">Dark</span></label>
+</fieldset>
+
+<header th:fragment="header(active)" class="app-header">
+  <div class="nav-bar glass">
+    <a class="brand" href="/" aria-label="CORAL home">
+      <svg class="logo" viewBox="0 0 147.7 36.5" aria-hidden="true"><use href="/icons/sprite.svg#coral-logo"></use></svg>
+      <svg class="logo-mark" viewBox="0 0 36.5 36.5" aria-hidden="true"><use href="/icons/sprite.svg#coral-mark"></use></svg>
+    </a>
+    <nav class="tabs" aria-label="Main">
+      <a class="tab" href="/" th:attr="aria-current=${active == 'overview'} ? 'page'"><svg th:replace="~{fragments/layout :: icon('overview')}"></svg>Overview</a>
+      <a class="tab" href="/cycles" th:attr="aria-current=${active == 'cycles'} ? 'page'"><svg th:replace="~{fragments/layout :: icon('repairs')}"></svg>Repair cycles<span class="count" th:if="${attentionCount > 0}"><th:block th:text="${attentionCount}">0</th:block><span class="sr-only"> need attention</span></span></a>
+    </nav>
+    <span class="nav-spacer"></span>
+    <fieldset th:replace="~{fragments/layout :: themeSwitch('theme', 'seg')}"></fieldset>
+    <div class="user">
+      <span class="avatar" aria-hidden="true" th:text="${@display.initials(currentUser)}">OP</span>
+      <span class="user-name" th:text="${currentUser}">operator</span>
+      <form class="signout" method="post" th:action="@{/logout}">
+        <button class="btn btn-ghost btn-sm" type="submit"><svg th:replace="~{fragments/layout :: iconSm('log-out')}"></svg><span class="signout-label">Sign out</span><span class="sr-only" th:text="| (${currentUser})|"> (operator)</span></button>
+      </form>
+    </div>
+  </div>
+</header>
+
+<div th:fragment="pauseBanner" class="banner pause-banner" data-tone="warning" role="status" th:if="${deploymentState != null and deploymentState.paused}">
+  <svg th:replace="~{fragments/layout :: icon('pause-circle')}"></svg>
+  <div class="banner-body"><strong>Automatic deployment is paused</strong>
+    <span th:text="|Paused by ${deploymentState.changedBy} at ${@display.time(deploymentState.changedAt)}. CORAL is still detecting, diagnosing and validating; ready patches wait in the queue.|">Paused.</span></div>
+  <div class="banner-actions">
+    <form method="post" th:action="@{/deployment/resume}"><button type="submit" class="btn btn-secondary btn-sm"><svg th:replace="~{fragments/layout :: iconSm('play-circle')}"></svg>Resume</button></form>
+  </div>
+</div>
+
+<nav th:fragment="dock(active)" class="dock glass" aria-label="Main (mobile)">
+  <a class="tab" href="/" th:attr="aria-current=${active == 'overview'} ? 'page'"><svg th:replace="~{fragments/layout :: icon('overview')}"></svg>Overview</a>
+  <a class="tab" href="/cycles" th:attr="aria-current=${active == 'cycles'} ? 'page'"><svg th:replace="~{fragments/layout :: icon('repairs')}"></svg>Repair cycles<span class="count" th:if="${attentionCount > 0}"><th:block th:text="${attentionCount}">0</th:block><span class="sr-only"> need attention</span></span></a>
+</nav>
+
+<span th:fragment="statusChip(status)" class="chip" th:with="c=${@display.status(status)}" th:attr="data-tone=${c.tone}"><svg class="icon" aria-hidden="true"><use th:href="|/icons/sprite.svg#i-${c.icon}|"></use></svg><span class="sr-only">Status: </span><th:block th:text="${c.label}">Status</th:block></span>
+
+<span th:fragment="riskChip(risk)" th:if="${risk != null}" class="chip risk" th:with="c=${@display.risk(risk)},bars=${@display.riskBars(risk)}" th:attr="data-tone=${c.tone},data-level=${bars}"><svg class="meter" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="10" width="3.6" height="5" rx="1"/><rect x="6.2" y="6" width="3.6" height="9" rx="1"/><rect x="11.4" y="2" width="3.6" height="13" rx="1"/></svg><th:block th:text="${c.label}">Risk</th:block></span>
+
+<div th:fragment="backdrop" class="backdrop" aria-hidden="true">
+  <svg viewBox="0 0 560 220"><path class="motif-thin" d="M140 160h70a14 14 0 0 0 14-14V96a14 14 0 0 1 14-14h40V22"/><circle class="motif-node-gray" cx="278" cy="20" r="4"/>
+    <path class="motif-thin" d="M300 28v40a12 12 0 0 0 12 12h90"/><path class="motif-thin" d="M380 196h40a14 14 0 0 0 14-14v-30a12 12 0 0 1 12-12h40"/><circle class="motif-node-gray" cx="488" cy="140" r="4"/>
+    <path class="motif-strong" d="M60 176h150a20 20 0 0 0 20-20v-24a20 20 0 0 1 20-20h120a20 20 0 0 0 20-20V74a20 20 0 0 1 20-20h70"/>
+    <circle class="motif-node" cx="60" cy="176" r="6"/><rect x="488" y="34" width="40" height="40" rx="10" fill="none" stroke="var(--motif-line-soft)" stroke-width="2"/><circle class="motif-node" cx="508" cy="54" r="8"/>
+    <path class="motif-soft" d="M60 204h190a20 20 0 0 0 20-20v-14a20 20 0 0 1 20-20h120a20 20 0 0 0 20-20v-4a20 20 0 0 1 20-20h60"/><circle class="motif-node" cx="60" cy="204" r="4.5"/><circle class="motif-node" cx="510" cy="106" r="4.5"/>
+  </svg>
+</div>
+
+</body>
+</html>

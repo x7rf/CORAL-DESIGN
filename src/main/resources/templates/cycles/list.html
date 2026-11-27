@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:data-theme="${theme != 'system'} ? ${theme}">
+<head th:replace="~{fragments/layout :: head('Repair cycles')}"></head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+<div th:replace="~{fragments/layout :: backdrop}"></div>
+<div class="app" th:attr="data-paused=${deploymentState.paused} ? 'true'">
+  <header th:replace="~{fragments/layout :: header('cycles')}"></header>
+  <main id="main" tabindex="-1">
+  <div class="page">
+    <div th:replace="~{fragments/layout :: pauseBanner}"></div>
+    <div class="page-head">
+      <p class="eyebrow">Repair cycles</p>
+      <h1>All repair cycles</h1>
+    </div>
+
+    <nav class="filters" aria-label="Filter cycles" th:if="${total > 0}">
+      <a class="filter" href="/cycles" th:attr="aria-current=${filter == 'all'} ? 'page'">All <span class="n" th:text="${total}">0</span></a>
+      <a class="filter" href="/cycles?filter=attention" th:attr="aria-current=${filter == 'attention'} ? 'page'">Needs attention <span class="n" th:text="${attentionTotal}">0</span></a>
+      <a class="filter" href="/cycles?filter=active" th:attr="aria-current=${filter == 'active'} ? 'page'">Active <span class="n" th:text="${activeTotal}">0</span></a>
+      <a class="filter" href="/cycles?filter=healed" th:attr="aria-current=${filter == 'healed'} ? 'page'">Healed <span class="n" th:text="${healedTotal}">0</span></a>
+    </nav>
+
+    <section class="empty" th:if="${total == 0}" aria-labelledby="empty-title">
+      <svg class="motif" aria-hidden="true"><use href="/icons/sprite.svg#motif-focus"></use></svg>
+      <h2 id="empty-title">No repair cycles yet</h2>
+      <p class="subtle">A cycle appears here when CORAL detects a fault in the Banking System.</p>
+    </section>
+
+    <section class="empty" th:if="${total > 0 and cycles.isEmpty()}">
+      <h2>No cycles match this filter</h2>
+      <a class="link-arrow" href="/cycles" th:text="|Show all ${total} cycles|">Show all cycles</a>
+    </section>
+
+    <div class="table-wrap" th:unless="${cycles.isEmpty()}">
+      <table class="cycles">
+        <caption th:text="|${cycles.size()} cycles · newest update first · select a cycle to open its history|">cycles</caption>
+        <thead><tr><th scope="col">Cycle</th><th scope="col">Problem type</th><th scope="col">Risk</th><th scope="col">Status</th><th scope="col">Last update</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
+        <tbody>
+          <tr th:each="c : ${cycles}">
+            <td class="c-main"><a class="row-link" th:href="@{/cycles/{id}(id=${c.id})}"><span class="c-id" th:text="|#${c.id}|">#1</span><span class="c-title" th:text="${c.title}">title</span></a></td>
+            <td class="c-type"><span class="ptype" th:text="${c.problemType}">TYPE</span></td>
+            <td class="c-risk"><span th:replace="~{fragments/layout :: riskChip(${c.riskLevel})}"></span><span class="subtle" th:if="${c.riskLevel == null}">Not classified<span class="sr-only"> yet</span></span></td>
+            <td class="c-status"><span th:replace="~{fragments/layout :: statusChip(${c.status})}"></span></td>
+            <td class="c-when"><span class="sr-only">Last update </span><time th:datetime="${@display.iso(c.updatedAt)}" th:text="${@display.time(c.updatedAt)}">00:00:00</time></td>
+            <td class="c-go"><svg th:replace="~{fragments/layout :: icon('chevron-right')}"></svg></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  </main>
+  <nav th:replace="~{fragments/layout :: dock('cycles')}"></nav>
+</div>
+</body>
+</html>

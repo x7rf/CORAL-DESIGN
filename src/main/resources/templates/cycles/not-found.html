@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:data-theme="${theme != 'system'} ? ${theme}">
+<head th:replace="~{fragments/layout :: head('Cycle not found')}"></head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+<div th:replace="~{fragments/layout :: backdrop}"></div>
+<div class="app" th:attr="data-paused=${deploymentState.paused} ? 'true'">
+  <header th:replace="~{fragments/layout :: header('cycles')}"></header>
+  <main id="main" tabindex="-1">
+  <div class="page">
+    <section class="empty">
+      <h1 th:text="|Cycle #${missingId} doesn't exist|">Cycle not found</h1>
+      <p class="subtle">It may have been typed wrongly. Cycles are never deleted.</p>
+      <a class="link-arrow" href="/cycles">Back to repair cycles<svg th:replace="~{fragments/layout :: iconSm('arrow-right')}"></svg></a>
+    </section>
+  </div>
+  </main>
+  <nav th:replace="~{fragments/layout :: dock('cycles')}"></nav>
+</div>
+</body>
+</html>

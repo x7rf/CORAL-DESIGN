@@ -1,0 +1,18 @@
+# Start CORAL with:  docker compose up --build
+services:
+  coral:
+    build: .
+    image: coral:local
+    ports:
+      - "8080:8080"
+    env_file:
+      - path: .env          # local first-operator credentials (copy .env.example); never committed
+        required: false
+    volumes:
+      - coral-data:/app/data          # SQLite database; survives restarts and `docker compose down`
+      - ./config:/app/config:ro       # config/coral.yml: the four FR-29 settings
+    mem_limit: 768m
+    restart: unless-stopped
+
+volumes:
+  coral-data:
