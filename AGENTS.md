@@ -2,6 +2,12 @@
 
 Work in `x7rf/CORAL-DESIGN` on `main`. The team uses numbered prompts to build CORAL one stage at a time. When asked to provide a prompt, return its text. When asked to execute a numbered prompt, implement that stage and publish its project changes.
 
+## Backend language
+
+Implement CORAL’s backend in Java. This covers the operator web controllers, fault detection, repair worker, Gemini client, validation orchestration, deployment, and rollback. Record Java as a team requirement in the project documentation.
+
+For a new implementation, use Java 21, Spring Boot MVC, Spring Security, Maven Wrapper, and SQLite via JDBC. Serve the branded light and dark UI with Thymeleaf, CSS, and minimal JavaScript. Keep the web app and worker in one JVM, and execute candidate builds in the separate isolated validator.
+
 ## Completing a build prompt
 
 1. Start from the current GitHub `main` and preserve local work. Use the repository's existing `origin`.
