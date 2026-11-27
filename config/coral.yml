@@ -17,3 +17,11 @@ coral:
     log-poll-interval: 1s                      # how often new log lines are read (at most health-check-interval, NFR-02)
     catalogue: catalogue/problem-types.yml     # known problem types (FR-03), read-only
     app-package: bank.                         # the bank's own classes, used to name a cycle after its top frame
+
+  # The isolated validator (FR-09, D-14): one container per baseline or candidate, with no network and no mounts.
+  sandbox:
+    image: coral-validator:local   # built by docker compose from validator/Dockerfile
+    source: bank                   # the bank's source; each cycle is repaired against a snapshot (revision) of it
+    memory: 1536m                  # memory limit for one validator container
+    cpus: 2                        # CPU limit for one validator container
+    pids: 512                      # process limit for one validator container

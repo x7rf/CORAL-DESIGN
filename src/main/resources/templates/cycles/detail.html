@@ -38,6 +38,23 @@
     </section>
 
     <div class="detail-layout">
+      <section class="card" id="diagnosis" aria-labelledby="diag-title">
+        <div class="card-head"><h2 id="diag-title">Diagnosis</h2>
+          <span class="tag tag-ai" th:if="${diagnosis != null}"><svg th:replace="~{fragments/layout :: icon('sparkle')}"></svg>Written by Gemini (<th:block th:text="${diagnosis.model}">model</th:block>) · <time th:datetime="${@display.iso(diagnosis.createdAt)}" th:text="${@display.time(diagnosis.createdAt)}">00:00:00</time></span></div>
+        <p class="subtle" th:if="${diagnosis == null}">No diagnosis yet. Gemini diagnoses the fault while the cycle is Detected.</p>
+        <dl class="facts" th:if="${diagnosis != null}">
+          <div><dt>Faulty method</dt><dd><code class="mono" th:text="|${diagnosis.faultyClass}.${diagnosis.faultyMethod}|">Class.method</code></dd></div>
+          <div><dt>Cause</dt><dd th:text="${diagnosis.cause}">cause</dd></div>
+          <div><dt>Evidence cited</dt><dd>
+            <p class="quote-code" th:if="${diagnosis.logQuote != null}" th:text="${diagnosis.logQuote}">log quote</p>
+            <p class="quote-code" th:if="${diagnosis.stackFrame != null}" th:text="|at ${diagnosis.stackFrame}|">at frame</p></dd></div>
+          <div><dt th:text="|Source lines ${diagnosis.sourceStart}–${diagnosis.sourceEnd}|">Source lines</dt><dd>
+            <div class="file-head"><svg th:replace="~{fragments/layout :: iconSm('file-code')}"></svg><span class="path" th:text="${diagnosis.sourceFile}">path</span></div>
+            <div class="code-block out" role="region" aria-label="Cited source lines" tabindex="0"><code><span class="out-line" th:each="line : ${diagnosis.sourceExcerpt.split('\n')}" th:text="${line}">line</span></code></div>
+            <p class="subtle">Checked against revision <span class="mono" th:text="${diagnosis.revision}">src-…</span></p></dd></div>
+        </dl>
+      </section>
+
       <section class="card" id="patch" aria-labelledby="patch-title">
         <div class="card-head"><h2 id="patch-title">Proposed change</h2>
           <span class="tag tag-ai" th:if="${patch != null}"><svg th:replace="~{fragments/layout :: icon('sparkle')}"></svg>Written by Gemini · attempt <th:block th:text="${patch.attemptNo}">1</th:block></span></div>
@@ -80,9 +97,15 @@
         <div class="card review-card">
           <div class="validation">
             <h2>Validation</h2>
-            <p class="subtle" th:if="${patchEvents.isEmpty()}">No validation results yet.</p>
+            <p class="subtle" th:if="${runs.isEmpty() and patchEvents.isEmpty()}">No validation results yet.</p>
+            <ul class="checks" role="list" th:unless="${runs.isEmpty()}" aria-label="Validator runs">
+              <li th:each="row : ${runs}" th:attr="data-result=${row.run.passed} ? 'pass' : 'fail'">
+                <svg th:replace="~{fragments/layout :: icon(${row.run.passed} ? 'check-circle' : 'x-circle')}"></svg>
+                <span class="c-label" th:text="|${row.label}: ${row.run.passed ? 'passed' : 'failed'}|">Baseline: passed</span>
+                <span class="c-meta" th:text="|${row.run.summary} · ${row.run.revision} · ${@display.time(row.run.finishedAt)}|">summary</span></li>
+            </ul>
             <ul class="checks" role="list" th:unless="${patchEvents.isEmpty()}">
-              <li data-result="pass" th:each="e : ${patchEvents}"><svg th:replace="~{fragments/layout :: icon('check-circle')}"></svg>
+              <li th:each="e : ${patchEvents}" th:with="bad=${e.kind.contains('FAILED') or e.kind.contains('REJECT')}" th:attr="data-result=${bad} ? 'fail' : 'pass'"><svg th:replace="~{fragments/layout :: icon(${bad} ? 'x-circle' : 'check-circle')}"></svg>
                 <span class="c-label" th:text="${e.kind}">KIND</span><span class="c-meta" th:text="|${e.detail} · ${@display.time(e.occurredAt)}|">detail</span></li>
             </ul>
           </div>

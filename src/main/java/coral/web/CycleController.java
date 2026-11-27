@@ -29,7 +29,9 @@ import coral.lifecycle.PatchReviewRepository;
 import coral.lifecycle.RepairCycle;
 import coral.lifecycle.RepairCycleRepository;
 import coral.lifecycle.StatusChange;
+import coral.repair.Diagnoses;
 import coral.repair.Patches;
+import coral.sandbox.ValidationRuns;
 import coral.worker.WorkQueue;
 
 /** Repair Cycles (FR-24) and Cycle History (FR-25), with the FR-14 approve and reject actions. */
@@ -51,10 +53,13 @@ public class CycleController {
     private final EvidenceRepository evidence;
     private final TargetProperties target;
     private final CoralProperties properties;
+    private final Diagnoses diagnoses;
+    private final ValidationRuns runs;
 
     public CycleController(RepairCycleRepository cycles, LifecycleService lifecycle, PatchReviewRepository reviews,
                            Patches patches, DeploymentEvents deployments, WorkQueue work, Display display, Clock clock,
-                           EvidenceRepository evidence, TargetProperties target, CoralProperties properties) {
+                           EvidenceRepository evidence, TargetProperties target, CoralProperties properties,
+                           Diagnoses diagnoses, ValidationRuns runs) {
         this.cycles = cycles;
         this.lifecycle = lifecycle;
         this.reviews = reviews;
@@ -66,6 +71,8 @@ public class CycleController {
         this.evidence = evidence;
         this.target = target;
         this.properties = properties;
+        this.diagnoses = diagnoses;
+        this.runs = runs;
     }
 
     static final int EVIDENCE_SHOWN = 100;
@@ -112,6 +119,8 @@ public class CycleController {
         model.addAttribute("queuePosition", position);
         model.addAttribute("deploymentEvents", deployments.forCycle(id));
         addEvidence(model, history, evidence.forCycle(id));
+        model.addAttribute("diagnosis", diagnoses.latestFor(id).orElse(null));
+        model.addAttribute("runs", runRows(runs.forCycle(id)));
         return "cycles/detail";
     }
 
@@ -127,8 +136,22 @@ public class CycleController {
         StatusChange opened = history.isEmpty() ? null : history.getLast();
         Duration latency = rows.isEmpty() || opened == null || opened.fromStatus() != null ? null
                 : Duration.between(rows.getFirst().loggedAt(), opened.changedAt());
-        model.addAttribute("detectionLatency", latency);
+        // A negative value can only come from clock differences between containers; show it as zero.
+        model.addAttribute("detectionLatency", latency != null && latency.isNegative() ? Duration.ZERO : latency);
         model.addAttribute("healthCheckInterval", properties.healthCheckInterval());
+    }
+
+    /** A validator run with its label: "Baseline", or "Attempt n" in the order candidates were validated. */
+    public record RunRow(String label, ValidationRuns.Run run) {
+    }
+
+    static List<RunRow> runRows(List<ValidationRuns.Run> all) {
+        List<RunRow> rows = new java.util.ArrayList<>();
+        int attempt = 0;
+        for (ValidationRuns.Run run : all) {
+            rows.add(new RunRow(run.patchId() == null ? "Baseline" : "Attempt " + (++attempt), run));
+        }
+        return rows;
     }
 
     @PostMapping("/cycles/{id}/approve")

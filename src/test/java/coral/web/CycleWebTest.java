@@ -38,7 +38,10 @@ import coral.lifecycle.RiskLevel;
 import coral.detection.EvidenceIngestor;
 import coral.detection.EvidenceRepository;
 import coral.detection.LogEntry;
+import coral.repair.Diagnoses;
 import coral.repair.Patches;
+import coral.sandbox.SandboxService;
+import coral.sandbox.ValidationRuns;
 
 /** FR-14, FR-24, FR-25 through the web: list, history, approve and reject. */
 @SpringBootTest(properties = {"coral.worker.enabled=false", "coral.target.enabled=false"})
@@ -57,6 +60,8 @@ class CycleWebTest {
     @Autowired Patches patches;
     @Autowired PatchReviewRepository reviews;
     @Autowired EvidenceIngestor ingestor;
+    @Autowired Diagnoses diagnoses;
+    @Autowired ValidationRuns runs;
     MockMvc mvc;
 
     @BeforeAll
@@ -145,6 +150,33 @@ class CycleWebTest {
                 .andExpect(content().string(containsString("Show the full stack trace (5 lines)")))
                 .andExpect(content().string(matchesPattern("(?s).*Detected <strong>0\\.[0-9]{2} s</strong> after the first log entry.*")))
                 .andExpect(content().string(containsString("Unhandled error matched no catalogue rule")));
+    }
+
+    @Test
+    void historyShowsTheDiagnosisAndValidatorRuns() throws Exception {
+        String tag = TestDatabase.uniqueTag();
+        RepairCycle c = lifecycle.open("STATEMENT_MONTH_ROLLOVER", "StatementService.periodEnd() throws DateTimeException", "web " + tag);
+        diagnoses.save(new Diagnoses.Diagnosis(0, c.id(), "src-0123456789ab", "gemini-test", "bank.admin.StatementService",
+                "periodEnd", "December asks for month 13.", "Invalid value for MonthOfYear (valid values 1 - 12): 13",
+                "bank.admin.StatementService.periodEnd(StatementService.java:51)", "src/main/java/bank/admin/StatementService.java",
+                51, 51, "51:         return LocalDate.of(month.getYear(), month.getMonthValue() + 1, 1);\n", null));
+        Instant now = Instant.now();
+        runs.save(c.id(), null, "src-0123456789ab", new SandboxService.Verdict(true, "SUCCESS", "3 passed, 0 failed, 0 skipped",
+                "StatementMonthRolloverTest: failed as expected", "baseline summary " + tag, null), now, now);
+        long patch = patches.save(c.id(), 1, "src-0123456789ab", List.of("src/main/java/bank/admin/StatementService.java"), "diff", "s");
+        runs.save(c.id(), patch, "src-0123456789ab", new SandboxService.Verdict(false, "FAILURE", "not run", "not run",
+                "build failed", "[ERROR] x"), now, now);
+
+        mvc.perform(get("/cycles/" + c.id()).with(user(USER))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("bank.admin.StatementService.periodEnd")))
+                .andExpect(content().string(containsString("December asks for month 13.")))
+                .andExpect(content().string(containsString("at bank.admin.StatementService.periodEnd(StatementService.java:51)")))
+                .andExpect(content().string(containsString("Written by Gemini (gemini-test)")))
+                .andExpect(content().string(containsString("Checked against revision <span class=\"mono\">src-0123456789ab</span>")))
+                .andExpect(content().string(containsString("Baseline: passed")))
+                .andExpect(content().string(containsString("baseline summary " + tag)))
+                .andExpect(content().string(containsString("Attempt 1: failed")))
+                .andExpect(content().string(containsString("build failed · src-0123456789ab")));
     }
 
     @Test

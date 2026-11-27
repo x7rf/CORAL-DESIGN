@@ -25,7 +25,6 @@ Each point ends with one of two labels:
 | D-17 | Final demo values for the four settings, after timing the demo laptop |
 | D-19 | The technology stack |
 | D-20 | Who takes each role, and the submission deadline from the department |
-| D-21 | Whether the validator may start a throwaway PostgreSQL for the bank's regression suite |
 
 ---
 
@@ -358,6 +357,26 @@ Each point ends with one of two labels:
   - an empty patch;
   - an HTTP or quota error.
 
+**Update (Prompt 05).** Built as follows. The changes from the proposal above are marked *changed*.
+- **Root-cause request.** *Changed:* CORAL sends excerpts rather than whole files: the bank classes in the stack trace, from 25 lines before the first cited frame to 25 after the last, with line numbers. That is at most 5 files.
+- **Root-cause answer.** JSON with:
+  - `faultyClass` and `faultyMethod`;
+  - `cause`;
+  - `logQuote` and `stackFrame`;
+  - `sourceFile`, `sourceStartLine` and `sourceEndLine`.
+- **Checks on the diagnosis.** CORAL accepts it only if all of these hold:
+  - the class's file exists in the revision, and the method appears in it;
+  - the cited file and lines exist;
+  - the log quote or the stack frame appears verbatim in the evidence (whitespace is ignored).
+  Only verified quotes are saved.
+- **Patch answer.** *Changed:* JSON `{summary, diff}` with a unified diff, as the Prompt 05 brief asks, instead of whole replacement files.
+  - CORAL reads the paths from the diff headers and rejects any path outside `src/main/java/**.java` before starting a validator.
+  - Inside the validator, the harness's own `ApplyPatch.java` applies the diff. Each hunk's old lines are matched by text, so wrong line numbers in model output still apply.
+  - The harness then re-checks every file by SHA-256 against the clean copy. Any change outside the allowed paths is "protected file changed".
+  - The diff is stored as the patch.
+- **Retries.** The next patch request includes the previous diff, the verdict and the relevant output: compiler errors, or the failing regression tests.
+  - The catalogue test is never shown, and neither is its name: Gemini only learns that "the hidden reproduction test still fails with" a given exception type (D-01).
+
 **Label:** Team assumption.
 
 ### D-14 · Sandbox isolation and the 8 GB memory budget
@@ -541,10 +560,12 @@ Each member reviews another member's pull requests, so all three can explain the
 - The bank's main regression test (`AdminWebTest`) runs the whole app against PostgreSQL. Without a database it is skipped.
 - D-14 gives the sandbox no network and no database credentials. A baseline there would quietly skip the main test.
 
-**Proposal**
-- Each baseline or validation run gets its own throwaway `postgres:16` container. The validator and that container share a new Docker network created with `--internal`, so it has no route to the internet, the bank or `bank-db`.
-- The database password is generated for the run. Both containers are removed afterwards.
-- Memory: add about 100 MB to the D-14 sandbox peak.
-- [`scripts/baseline-check.sh`](../scripts/baseline-check.sh) already does this for the S1 baseline on the host. It fails the baseline if any suite test was skipped.
+**Proposal (as built in Prompt 05)**
+- The validator image is based on `postgres:16`, the bank's database version, and adds a JDK 21, Maven and the bank's dependencies.
+- Each run starts PostgreSQL inside the same container, on 127.0.0.1 only, then runs the suite. The validator therefore keeps `--network none` and needs no second container or network.
+- The database lives and dies with the container. It uses `trust` authentication on loopback only, so no password exists to leak.
+- Memory: included in the validator's 1536 MB limit.
+- A baseline fails if any suite test was skipped, so a missing database can never pass silently.
+- [`scripts/baseline-check.sh`](../scripts/baseline-check.sh) still runs the same check on the host with a throwaway container.
 
-**Label:** Needs team decision. R2 should confirm before Prompt 05 builds the validator.
+**Label:** Team assumption (built in Prompt 05). R2 may still object at the next meeting.

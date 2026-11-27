@@ -46,6 +46,11 @@ public class Patches {
                 .update();
     }
 
+    /** How many patch attempts a cycle has had. */
+    public int countFor(long cycleId) {
+        return jdbc.sql("SELECT count(*) FROM patch WHERE cycle_id = ?").param(cycleId).query(Integer.class).single();
+    }
+
     public Optional<Patch> latestFor(long cycleId) {
         return jdbc.sql("SELECT * FROM patch WHERE cycle_id = ? ORDER BY attempt_no DESC LIMIT 1").param(cycleId)
                 .query((rs, n) -> new Patch(rs.getLong("id"), rs.getLong("cycle_id"), rs.getInt("attempt_no"),

@@ -34,7 +34,8 @@ public class ProblemCatalogue {
     /** Problem type for an unhandled error that matches no rule (FR-05). */
     public static final String UNMATCHED = RepairCycle.UNMATCHED;
 
-    public record ProblemType(String name, Pattern rule, String test) {
+    /** A known problem type. {@code testFile} is its targeted test, kept out of the bank's own suite (D-01). */
+    public record ProblemType(String name, Pattern rule, String test, Path testFile) {
     }
 
     private static final Logger log = LoggerFactory.getLogger(ProblemCatalogue.class);
@@ -58,6 +59,11 @@ public class ProblemCatalogue {
 
     public List<ProblemType> types() {
         return types;
+    }
+
+    /** The entry with this name; empty for UNMATCHED or an unknown name. */
+    public Optional<ProblemType> find(String name) {
+        return types.stream().filter(t -> t.name().equals(name)).findFirst();
     }
 
     /** The first entry, in file order, whose rule is found in the text. */
@@ -97,7 +103,7 @@ public class ProblemCatalogue {
                 throw new IllegalStateException("Catalogue entry " + name + ": targeted test " + tests.resolve(test + ".java") + " not found");
             }
             try {
-                types.add(new ProblemType(name, Pattern.compile(rule), test));
+                types.add(new ProblemType(name, Pattern.compile(rule), test, tests.resolve(test + ".java")));
             } catch (PatternSyntaxException e) {
                 throw new IllegalStateException("Catalogue entry " + name + ": detectionRule is not a valid regular expression: "
                         + e.getDescription(), e);

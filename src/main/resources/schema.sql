@@ -190,6 +190,57 @@ CREATE TRIGGER IF NOT EXISTS evidence_no_delete BEFORE DELETE ON evidence
 BEGIN SELECT RAISE(ABORT, 'evidence records are append-only'); END
 @@
 
+-- Gemini's root-cause statement for a cycle (FR-06), saved before the cycle becomes Localized. Every source reference
+-- was checked against the target revision (the snapshot of the bank's source the cycle is repaired against).
+CREATE TABLE IF NOT EXISTS diagnosis (
+    id             INTEGER PRIMARY KEY,
+    cycle_id       INTEGER NOT NULL REFERENCES repair_cycle (id),
+    revision       TEXT NOT NULL,
+    model          TEXT NOT NULL,
+    faulty_class   TEXT NOT NULL,
+    faulty_method  TEXT NOT NULL,
+    cause          TEXT NOT NULL,
+    log_quote      TEXT,
+    stack_frame    TEXT,
+    source_file    TEXT NOT NULL,
+    source_start   INTEGER NOT NULL,
+    source_end     INTEGER NOT NULL,
+    source_excerpt TEXT NOT NULL,
+    created_at     TEXT NOT NULL
+)
+@@
+CREATE TRIGGER IF NOT EXISTS diagnosis_no_update BEFORE UPDATE ON diagnosis
+BEGIN SELECT RAISE(ABORT, 'diagnosis records are append-only'); END
+@@
+CREATE TRIGGER IF NOT EXISTS diagnosis_no_delete BEFORE DELETE ON diagnosis
+BEGIN SELECT RAISE(ABORT, 'diagnosis records are append-only'); END
+@@
+
+-- One run of the isolated validator (FR-07, FR-10): the baseline (patch_id NULL) or one candidate patch.
+CREATE TABLE IF NOT EXISTS validation_run (
+    id           INTEGER PRIMARY KEY,
+    cycle_id     INTEGER NOT NULL REFERENCES repair_cycle (id),
+    patch_id     INTEGER REFERENCES patch (id),
+    kind         TEXT NOT NULL CHECK (kind IN ('BASELINE','CANDIDATE')),
+    revision     TEXT NOT NULL,
+    passed       INTEGER NOT NULL CHECK (passed IN (0, 1)),
+    build        TEXT NOT NULL,           -- SUCCESS, FAILURE or NOT_RUN
+    regression   TEXT NOT NULL,           -- the regression suite's counts
+    catalog_test TEXT NOT NULL,           -- the targeted test's result, or why none applies
+    summary      TEXT NOT NULL,           -- the one-line verdict
+    output       TEXT,                    -- relevant build and test output, given to Gemini on a retry
+    started_at   TEXT NOT NULL,
+    finished_at  TEXT NOT NULL,
+    CHECK ((kind = 'BASELINE') = (patch_id IS NULL))
+)
+@@
+CREATE TRIGGER IF NOT EXISTS validation_run_no_update BEFORE UPDATE ON validation_run
+BEGIN SELECT RAISE(ABORT, 'validation_run records are append-only'); END
+@@
+CREATE TRIGGER IF NOT EXISTS validation_run_no_delete BEFORE DELETE ON validation_run
+BEGIN SELECT RAISE(ABORT, 'validation_run records are append-only'); END
+@@
+
 -- How far each log source has been read: saved in the same transaction as the evidence it covers.
 -- fingerprint = SHA-256 of the file's first line; a different first line means the file was rotated or replaced.
 CREATE TABLE IF NOT EXISTS ingestion_cursor (

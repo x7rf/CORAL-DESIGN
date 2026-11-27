@@ -13,6 +13,8 @@ RUN ./mvnw -B -q -DskipTests package
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 RUN useradd --system --uid 10001 coral && mkdir -p /app/data /app/config && chown coral /app/data
+# The Docker command line, used only to start the isolated validator containers (D-14).
+COPY --from=docker:29-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=build /src/target/coral.jar /app/coral.jar
 COPY config/coral.yml /app/config/coral.yml
 COPY catalogue/ /app/catalogue/

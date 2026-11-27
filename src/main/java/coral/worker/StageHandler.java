@@ -11,4 +11,9 @@ public interface StageHandler {
     WorkKind kind();
 
     void handle(WorkItem item) throws Exception;
+
+    /** False while the stage cannot run, for example while Gemini is not configured. Its jobs then wait. */
+    default boolean ready() {
+        return true;
+    }
 }

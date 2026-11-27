@@ -49,7 +49,7 @@ public record CoralProperties(
         }
     }
 
-    static String human(Duration d) {
+    public static String human(Duration d) {
         if (d.isZero()) return "0s";
         if (d.toSeconds() % 3600 == 0) return d.toHours() + "h";
         if (d.toSeconds() % 60 == 0) return d.toMinutes() + "m";

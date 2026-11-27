@@ -16,10 +16,11 @@ It is a graduation project built by a team of three.
 | Prompt 01 | Requirements, traceability and decisions in [`docs/`](docs/) |
 | Prompt 02 | Branded operator design: [`docs/design.md`](docs/design.md) and [`docs/design-preview.html`](docs/design-preview.html) |
 | Prompt 03 | It has two parts:<br>• *Operator side:* sign-in, sign-out, and the branded dashboard shell (Overview, Repair cycles, Cycle history).<br>• *Repair lifecycle:* status rules, an audit trail, append-only patch and deployment records, approval and rejection, deployment pause and queue, and persistent background work. |
-| **Prompt 04** | **This build.** It has two parts:<br>• *Target:* the synthetic Banking System ([`bank/`](bank/README.md)) as its own Compose service, with a health endpoint, a JSON log file, two planted faults and demo data.<br>• *Detection:* CORAL collects every bank log entry as evidence, checks `/health` every interval, and opens Detected cycles from the read-only [`catalogue/`](catalogue/problem-types.yml). |
-| Later | The Gemini client, the isolated validator, deployment and rollback |
+| Prompt 04 | It has two parts:<br>• *Target:* the synthetic Banking System ([`bank/`](bank/README.md)) as its own Compose service, with a health endpoint, a JSON log file, two planted faults and demo data.<br>• *Detection:* CORAL collects every bank log entry as evidence, checks `/health` every interval, and opens Detected cycles from the read-only [`catalogue/`](catalogue/problem-types.yml). |
+| **Prompt 05** | **This build.** Gemini repair and isolated validation:<br>• *Diagnosis:* Gemini names the faulty class and method, the cause and its evidence; CORAL checks every reference against the source revision.<br>• *Baseline:* the bank's regression suite must pass and the known fault's catalogue test must fail.<br>• *Patches:* Gemini proposes a diff; each one is built and tested in a fresh validator container with no network. |
+| Later | Risk classification, approval, deployment, rollback and email |
 
-A Detected cycle waits with a queued *analyze* job. The repair stages that pick it up arrive in Prompt 05.
+An accepted patch stays in **Validating**, marked *VALIDATION_PASSED*. Risk classification and deployment pick it up in Prompt 06.
 
 ## Start CORAL
 
@@ -39,8 +40,11 @@ You need **Docker Desktop**, or another Docker Engine with Compose v2.24 or late
 | `coral` | http://localhost:8080 | CORAL: web app, worker and detector |
 | `bank` | http://127.0.0.1:8000 | The synthetic Banking System that CORAL watches |
 | `bank-db` | not published | The bank's PostgreSQL |
+| `validator` | none | Only builds the `coral-validator:local` image and exits. CORAL starts a fresh container of it for each test run. |
 
-The memory limits total about 1.5 GB (768 MB, 512 MB and 256 MB).
+**Memory.** The running services are limited to about 1.5 GB (768 MB, 512 MB and 256 MB). A validator container adds up to 1.5 GB while it runs, and CORAL runs one at a time.
+
+**The first build** also builds the validator image. It downloads the bank's build dependencies once, so that later runs work offline. Allow a few extra minutes.
 
 Stopping and restarting:
 - Stop CORAL with `Ctrl+C`, or with `docker compose down` if you started it with `-d`.
@@ -97,6 +101,48 @@ scripts/set-gemini-key.sh --model gemini-3.8-flash --from-clipboard   # leave ou
 - Sends one short synthetic request to the model and prints the reply or the error, with any key redacted.
 
 `scripts/set-gemini-key.sh --check-only` repeats the checks without changing `.env`.
+
+Without a key and model, CORAL still detects faults, but each cycle waits in Detected with its analysis queued. Once both are set and `coral` restarts, the waiting cycles go ahead.
+
+## Repair a fault with Gemini
+
+Each stage is one job for CORAL's background worker. Each moves the cycle through `LifecycleService` and is recorded as made by `system`.
+
+| Status | What happens | If it does not work out |
+|---|---|---|
+| **Detected** | CORAL snapshots the bank's source as a *revision*, such as `src-72a03f892ebd`. It sends Gemini the first error, its stack trace and source excerpts around the bank frames. Gemini returns the faulty class and method, the cause, a log quote, the stack frame and the faulty lines. CORAL checks that the class, method, file and lines exist in the revision and that a quote is really in the evidence. It saves the diagnosis, then moves the cycle to Localized. | A failed attempt; the diagnosis is asked again |
+| **Localized** | Baseline in the validator on a clean copy of the revision. The regression suite must pass. For a known fault, its catalogue test must also fail for the reason its detection rule describes. For Unmatched, only the suite runs. | The results are saved and the cycle becomes **Unresolved**. No patch is requested. |
+| **Repairing** | Gemini receives the evidence, the diagnosis and the faulty class's full source, and returns a unified diff. On a retry it also receives the previous diff and why it failed. It is never shown the catalogue test (D-01). | A failed attempt |
+| **Validating** | The diff is applied to a fresh copy in a new validator container. It may change only `src/main/java/**.java`. The trusted build, the regression suite and, for a known fault, the catalogue test must all pass. | A failed attempt; back to Repairing with the failure output |
+
+**Failed attempts.** An unusable answer, a Gemini error, a rejected candidate, or a stage that runs past `stage-time-limit` each counts as one failed attempt (FR-11, FR-12). At `attempt-limit` the cycle becomes Unresolved. Busy or rate-limited Gemini replies are retried up to 5 times, all within the stage's time.
+
+**Try it.** With the stack running and `GEMINI_API_KEY` and `GEMINI_MODEL` set:
+
+```bash
+scripts/trigger-fault.sh s1
+docker compose logs -f coral | grep "Cycle #"
+```
+
+The log shows the diagnosis, the baseline and each attempt, for example `Cycle #1 attempt 1: build succeeded; regression suite 3 passed, …`.
+
+On the cycle's page:
+- **Diagnosis** shows the cited lines from the revision.
+- **Validation** lists the baseline and every attempt.
+- **Proposed change** shows the diff Gemini wrote.
+
+A successful run ends in Validating, with the patch marked *VALIDATION_PASSED*.
+
+**The validator's isolation**
+- Each run is a new container of `coral-validator:local`:
+  - no network, mounts or environment from CORAL;
+  - no Linux capabilities;
+  - limits of 1536 MB, 2 CPUs and 512 processes.
+- Files go in and out with `docker cp`.
+- PostgreSQL 16 runs inside that container for the bank's integration test (D-21).
+- Maven runs offline from the image's own cache, never the copy's wrapper.
+
+To check the isolation on your machine, run `scripts/validator-isolation-check.sh` while the stack is up. It probes the bank, its database, the Docker host and the internet from inside a validator container.
 
 ## Trigger a fault and find its cycle
 
@@ -155,6 +201,18 @@ The four FR-29 settings are in [`config/coral.yml`](config/coral.yml). Compose m
 | `app-package` | `bank.` | The bank's own classes. Used to name a cycle after its top frame. |
 | `replay` | `false` | `true` re-reads the log from the start once. Stored entries are skipped. |
 
+**The validator.** These settings are in `coral.sandbox`.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `image` | `coral-validator:local` | Built by Compose from [`validator/Dockerfile`](validator/Dockerfile) |
+| `source` | `bank` | The bank's source. Compose mounts it read-only at `/app/bank`. |
+| `memory`, `cpus`, `pids` | `1536m`, `2`, `512` | Limits for one validator container |
+
+**Docker access.** CORAL starts validators through the Docker socket (D-14).
+- On Docker Desktop, nothing is needed.
+- On Linux, set `DOCKER_SOCKET_GID` in `.env` to the output of `stat -c %g /var/run/docker.sock`.
+
 ## Develop and test
 
 You need a JDK 21. The Maven Wrapper downloads the right Maven version.
@@ -179,13 +237,22 @@ CORAL_FIRST_OPERATOR_USERNAME=... CORAL_FIRST_OPERATOR_PASSWORD=... ./mvnw sprin
 scripts/baseline-check.sh        # suite passes, then StatementMonthRolloverTest fails as expected (needs Docker)
 ```
 
+**Repair tests**
+- `RepairStagesTest` covers every repair path with canned Gemini answers and a scripted validator, and runs in `./mvnw test`.
+- `RealValidatorTest` runs the same stages through the real Docker validator. It needs the image:
+
+```bash
+docker compose build validator && CORAL_DOCKER_TESTS=true ./mvnw test -Dtest=RealValidatorTest
+```
+
 ## Layout
 
 ```
 config/coral.yml                      FR-29 settings and the coral.target section
 bank/                                 the synthetic Banking System (its own README, Dockerfile and Maven Wrapper)
 catalogue/problem-types.yml, tests/   known problem types and their targeted tests (read-only for CORAL)
-scripts/                              trigger-fault.sh (fault inputs), baseline-check.sh (S1 baseline), set-gemini-key.sh
+validator/                            validator image: Dockerfile, harness validate.sh, ApplyPatch.java
+scripts/                              trigger-fault.sh, baseline-check.sh, set-gemini-key.sh, validator-isolation-check.sh
 src/main/java/coral/
   config/      settings (CoralProperties), security, scheduling
   auth/        operators, BCrypt hashing, first-operator bootstrap
@@ -195,6 +262,8 @@ src/main/java/coral/
   repair/      append-only patch records
   deployment/  append-only deployment events, pause and resume
   detection/   catalogue, log collection, evidence, health monitor
+  repair/      GeminiClient (Google Gen AI SDK), diagnosis and patch stages, patch and diagnosis records
+  sandbox/     source revisions, the Docker validator, baseline and validation stages, test reports
   web/         Thymeleaf controllers
 src/main/resources/schema.sql         SQLite schema with append-only triggers
 src/main/resources/templates, static  pages, CSS, icons (from docs/design-preview.html)
@@ -207,6 +276,12 @@ docs/                                 requirements, traceability, decisions, des
 - **Access.** Every page except sign-in redirects to `/login` until you sign in.
 - **The bank.** Its port is bound to 127.0.0.1 and its database is not published. CORAL reaches it only over the Compose network and reads its log volume read-only.
 - **Separate secrets.** Each container receives only its own values from `.env`. CORAL never sees the bank's database or administrator passwords.
+- **Gemini key.** Only the `coral` container receives it. It is never logged, never sent to the bank, and never given to a validator.
+- **Untrusted text.** Logs, source comments and model output are treated as data:
+  - In prompts they are fenced, with an instruction never to follow text inside them.
+  - Model output is parsed as JSON and checked.
+  - A candidate patch is applied and run only inside a validator.
+- **Docker socket.** CORAL mounts the socket so it can start validators. That gives CORAL control of Docker on the machine, which is acceptable for a single-laptop demo with synthetic data (D-14).
 - **Audit records.** Saved patch, deployment, review, status-change and audit records reject `UPDATE` and `DELETE` in the database itself.
 - **What stays out of Git** (see `.gitignore`):
   - `.env`, which holds credentials;

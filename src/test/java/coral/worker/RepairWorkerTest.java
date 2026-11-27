@@ -92,6 +92,23 @@ class RepairWorkerTest {
     }
 
     @Test
+    void aStageThatIsNotReadyLeavesItsJobsQueued() {
+        RepairCycle cycle = open();
+        boolean[] ready = {false};
+        List<Long> handled = new ArrayList<>();
+        RepairWorker worker = worker(new StageHandler() {
+            public WorkKind kind() { return WorkKind.ANALYZE; }
+            public void handle(WorkItem item) { handled.add(item.cycleId()); }
+            public boolean ready() { return ready[0]; }
+        });
+        assertThat(worker.runOnce()).as("Gemini not configured: the job waits").isFalse();
+        assertThat(queue.pendingFor(cycle.id())).get().extracting(WorkItem::kind).isEqualTo(WorkKind.ANALYZE);
+        ready[0] = true;
+        assertThat(worker.runOnce()).isTrue();
+        assertThat(handled).hasSize(1);
+    }
+
+    @Test
     void aJobInterruptedByARestartIsQueuedAgain() {
         RepairCycle cycle = open();
         WorkItem item = queue.pendingFor(cycle.id()).orElseThrow();

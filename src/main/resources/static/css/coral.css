@@ -586,8 +586,8 @@ tr:hover .row-link { text-decoration: underline; }
 .signout { margin: 0; }
 .detail-layout { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr); margin-top: var(--space-5); }
 @media (min-width: 1080px) {
-  .detail-layout { grid-template-columns: minmax(0, 1fr) var(--rail-w); grid-template-areas: "patch review" "evid review" "hist review"; align-items: start; }
-  .detail-layout #patch { grid-area: patch; } .detail-layout #evidence { grid-area: evid; } .detail-layout #history { grid-area: hist; }
+  .detail-layout { grid-template-columns: minmax(0, 1fr) var(--rail-w); grid-template-areas: "diag review" "patch review" "evid review" "hist review"; align-items: start; }
+  .detail-layout #diagnosis { grid-area: diag; } .detail-layout #patch { grid-area: patch; } .detail-layout #evidence { grid-area: evid; } .detail-layout #history { grid-area: hist; }
   .detail-layout .review { grid-area: review; position: sticky; top: calc(var(--header-h) + 8px); }
 }
 .step.is-skipped .step-dot { border-style: dotted; }

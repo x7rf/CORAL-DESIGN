@@ -75,7 +75,11 @@ public class RepairWorker {
     /** Runs at most one job. Returns true if a job ran. */
     public boolean runOnce() {
         Set<WorkKind> runnable = EnumSet.noneOf(WorkKind.class);
-        runnable.addAll(handlers.keySet());
+        handlers.forEach((kind, handler) -> {
+            if (handler.ready()) {
+                runnable.add(kind);
+            }
+        });
         if (!deploymentMayStart()) {
             runnable.remove(WorkKind.DEPLOY);
         }

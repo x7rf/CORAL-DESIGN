@@ -18,6 +18,7 @@
 
     <properties>
         <java.version>21</java.version>
+        <google-genai.version>2.6.0</google-genai.version>
     </properties>
 
     <dependencies>
@@ -40,6 +41,13 @@
         <dependency>
             <groupId>org.xerial</groupId>
             <artifactId>sqlite-jdbc</artifactId>
+        </dependency>
+
+        <!-- Google Gen AI Java SDK: used only by coral.repair.GeminiClient -->
+        <dependency>
+            <groupId>com.google.genai</groupId>
+            <artifactId>google-genai</artifactId>
+            <version>${google-genai.version}</version>
         </dependency>
 
         <dependency>
