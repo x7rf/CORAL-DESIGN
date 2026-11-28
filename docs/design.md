@@ -399,7 +399,7 @@ PHONE  < 640   : one column. Stepper in 2 × 4. Answer cards stacked. Diff hides
 - **⑨ Proposed change.** The one-line summary is Gemini's own explanation. It needs a small backend addition (§8.4).
 - **⑪ and ⑫ sit together, on solid surfaces.**
   - *Desktop:* while a decision is required, the rail is sticky and the decision panel is pinned to its foot, so after scrolling to the diff, the test result and the Approve button are still on screen (verified in §9). Otherwise the rail scrolls with the page, so nothing in it is out of reach.
-  - *Where Approve sends the patch:* it deploys immediately, or queues it when deployment is paused or busy (FR-15, FR-17). The button reads **Approve and queue** while paused.
+  - *Where Approve sends the patch:* approval puts the reviewed patch in the deployment queue, and CORAL deploys it automatically, at once when nothing else is deploying, being observed or rolling back (FR-15, FR-17). The button reads **Approve and queue patch n**. While deployment is paused it reads **Approve patch n: it waits while paused**, the panel says the patch would wait as Queued #n until an operator resumes, and after approval the record and the queue chip say "waiting (paused)". (Prompt 08: the earlier text "High-risk patches are never deployed automatically" was wrong: approved patches deploy automatically.)
   - *Rejecting:* the reason field is required, and quick-reason chips fill it with one tap. The decision and the reason are recorded with the username (D-06).
 - **After a decision.** ⑫ is replaced by a decision record: "Approved by ops.reviewer · 27 Nov 2026, 10:24:51 AST", or "Rejected by …" with the reason in a quote. ⑮ gains the transition with the operator's tag.
 

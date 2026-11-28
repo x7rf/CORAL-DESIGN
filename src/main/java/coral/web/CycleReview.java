@@ -156,7 +156,9 @@ public record CycleReview(List<Answer> answers, List<Check> checks, String check
                     "#release");
         }
         if (cycle.status() == CycleStatus.AWAITING_APPROVAL && review == null) {
-            String effect = deployment.paused() ? "approving queues it while deployment is paused" : "approving queues it for deployment";
+            String effect = deployment.paused()
+                    ? "approving queues it, but deployment is paused, so it waits until an operator resumes"
+                    : "approving queues it for automatic deployment";
             return new Answer("action", q, "Approve or reject", (cycle.riskLevel() == null ? "This" : cycle.riskLevel().name().charAt(0)
                     + cycle.riskLevel().name().substring(1).toLowerCase() + "-risk") + " patch needs your decision; " + effect,
                     "warning", "alert-circle", "#decision");

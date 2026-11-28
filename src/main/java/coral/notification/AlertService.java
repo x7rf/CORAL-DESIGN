@@ -100,7 +100,8 @@ public class AlertService {
                 .append(". Automatic deployment is paused until an operator checks the bank and resumes it.\n")
                 .append("Why: ").append(e.detail()).append('\n'));
         if (to == CycleStatus.AWAITING_APPROVAL) {
-            text.append("\nReview the risk reason, the diff and the test results, then approve or reject.\n");
+            text.append("\nReview the risk reason, the diff and the test results, then approve or reject. Approving queues the patch"
+                    + " for automatic deployment; while deployment is paused it waits in the queue.\n");
         }
         text.append("\nHistory: ").append(settings.baseUrl()).append("/cycles/").append(cycle.id()).append('\n');
         text.append("\nThis message was sent by CORAL to every operator.\n");

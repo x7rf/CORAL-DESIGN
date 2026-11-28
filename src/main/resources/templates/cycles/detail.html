@@ -79,7 +79,7 @@
           <div><dt>Evidence cited</dt><dd>
             <p class="quote-code" th:if="${diagnosis.logQuote != null}" th:text="${diagnosis.logQuote}">log quote</p>
             <p class="quote-code" th:if="${diagnosis.stackFrame != null}" th:text="|at ${diagnosis.stackFrame}|">at frame</p></dd></div>
-          <div><dt th:text="|Source lines ${diagnosis.sourceStart}–${diagnosis.sourceEnd}|">Source lines</dt><dd>
+          <div><dt th:text="${diagnosis.sourceStart == diagnosis.sourceEnd} ? |Source line ${diagnosis.sourceStart}| : |Source lines ${diagnosis.sourceStart}–${diagnosis.sourceEnd}|">Source lines</dt><dd>
             <div class="file-head"><svg th:replace="~{fragments/layout :: iconSm('file-code')}"></svg><span class="path" th:text="${diagnosis.sourceFile}">path</span></div>
             <div class="code-block out" role="region" aria-label="Cited source lines" tabindex="0"><code><span class="out-line" th:each="line : ${diagnosis.sourceExcerpt.split('\n')}" th:text="${line}">line</span></code></div>
             <p class="subtle">Checked by CORAL against revision <span class="mono" th:text="${diagnosis.revision}">src-…</span></p></dd></div>
@@ -159,13 +159,13 @@
           <div class="decision" id="decision" tabindex="-1" aria-labelledby="decision-title">
             <h2 id="decision-title" th:text="${awaiting} ? 'Your decision' : 'Decision'">Decision</h2>
             <th:block th:if="${awaiting}">
-              <p><strong>Approval required.</strong> <th:block th:text="|${@display.risk(cycle.riskLevel).label()} patches are never deployed automatically.|"></th:block></p>
+              <p><strong>Approval required.</strong> <th:block th:text="|${@display.risk(cycle.riskLevel).label()} patches deploy only after an operator approves them.|"></th:block></p>
               <p class="decision-scope" th:text="|You are deciding on patch ${patch.id} (attempt ${patch.attemptNo}), exactly as shown above, validated on ${patch.baseVersion}.|">scope</p>
-              <p class="decision-effect when-running">Approving queues the patch; it deploys when no other release is deploying, being observed or rolling back.</p>
-              <p class="decision-effect when-paused">Deployment is paused, so an approved patch waits in the queue until someone resumes deployment.</p>
+              <p class="decision-effect when-running" th:text="|Approving puts this exact patch in the deployment queue. CORAL then deploys it automatically, one release at a time: at once if no other release is deploying, being observed or rolling back. It is observed for ${@display.duration(observationPeriod)} and rolled back automatically if it fails.|">Approving queues the patch for automatic deployment.</p>
+              <p class="decision-effect decision-waiting when-paused" th:text="|Automatic deployment is paused. If you approve, this patch waits in the queue as #${nextQueuePosition} and nothing is deployed until an operator resumes deployment. Monitoring continues meanwhile.|">Deployment is paused, so an approved patch waits in the queue.</p>
               <form method="post" th:action="@{/cycles/{id}/approve(id=${cycle.id})}" data-decision-form>
                 <input type="hidden" name="patchId" th:value="${patch.id}"><input type="hidden" name="from" th:value="${from}">
-                <button class="btn btn-primary btn-block" type="submit" data-decision-action><svg th:replace="~{fragments/layout :: icon('check-circle')}"></svg><span class="when-running" th:text="|Approve patch ${patch.id}|">Approve</span><span class="when-paused" th:text="|Approve patch ${patch.id} and queue it|">Approve and queue</span></button>
+                <button class="btn btn-primary btn-block" type="submit" data-decision-action><svg th:replace="~{fragments/layout :: icon('check-circle')}"></svg><span class="when-running" th:text="|Approve and queue patch ${patch.id}|">Approve and queue</span><span class="when-paused" th:text="|Approve patch ${patch.id}: it waits while paused|">Approve: it waits while paused</span></button>
               </form>
               <details class="reject" id="reject" th:attr="open=${reason != null} ? 'open'">
                 <summary><svg th:replace="~{fragments/layout :: icon('x-circle')}"></svg>Reject with a reason</summary>
@@ -187,7 +187,8 @@
               <p class="who"><svg th:replace="~{fragments/layout :: icon(${review.decision.name() == 'APPROVED'} ? 'check-circle' : 'x-circle')}"></svg><th:block th:text="${review.decision.name() == 'APPROVED'} ? 'Approved by ' : 'Rejected by '"></th:block><th:block th:text="${review.reviewedBy}">operator</th:block></p>
               <p class="subtle"><time th:datetime="${@display.iso(review.reviewedAt)}" th:text="|${@display.dateTime(review.reviewedAt)} ${@display.zone()}|">time</time> · <th:block th:text="|patch ${review.patchId}|">patch</th:block></p>
               <blockquote th:if="${review.reason != null}" th:text="${review.reason}">reason</blockquote>
-              <p class="subtle" th:if="${queuePosition > 0}" th:text="|Queued #${queuePosition}: it deploys when it reaches the front of the queue.|">queued</p>
+              <p class="subtle when-running" th:if="${queuePosition > 0}" th:text="|Queued #${queuePosition} for automatic deployment: CORAL deploys it when it reaches the front of the queue.|">queued</p>
+              <p class="decision-waiting when-paused" th:if="${queuePosition > 0}" th:text="|Queued #${queuePosition} and waiting: automatic deployment is paused, so nothing deploys until an operator resumes it.|">waiting</p>
             </div>
             <p class="subtle" th:if="${!awaiting and review == null}" th:text="${cycle.riskLevel != null and cycle.riskLevel.name() == 'LOW'} ? 'No decision is needed: Low-risk patches deploy without approval (FR-15).' : 'No decision is needed at this stage.'">No decision is needed at this stage.</p>
             <div class="kept-reason-box" data-kept-reason hidden>

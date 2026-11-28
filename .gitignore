@@ -14,3 +14,8 @@ bank-logs/
 *.iml
 .vscode/
 .DS_Store
+
+# Browser test output (ui-tests/artifacts: screenshots and axe reports of the last run)
+ui-tests/artifacts/
+__pycache__/
+.pytest_cache/

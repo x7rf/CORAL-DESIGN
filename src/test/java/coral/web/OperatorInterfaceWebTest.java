@@ -108,6 +108,31 @@ class OperatorInterfaceWebTest {
     }
 
     @Test
+    void approvalSaysItQueuesThePatchAndWhenItWaits() throws Exception {
+        RepairCycle c = awaitingApproval("gemini-test");
+        long patch = patches.latestFor(c.id()).orElseThrow().id();
+        mvc.perform(get("/cycles/" + c.id()).with(user(USER)))
+                .andExpect(content().string(containsString("High risk patches deploy only after an operator approves them.")))
+                .andExpect(content().string(containsString("Approving puts this exact patch in the deployment queue. CORAL then deploys it automatically")))
+                .andExpect(content().string(containsString("Approve and queue patch " + patch)))
+                .andExpect(content().string(not(containsString("never deployed automatically"))));
+        control.pause(USER);
+        try {
+            mvc.perform(get("/cycles/" + c.id()).with(user(USER)))
+                    .andExpect(content().string(containsString("data-paused=\"true\"")))
+                    .andExpect(content().string(containsString("Approve patch " + patch + ": it waits while paused")))
+                    .andExpect(content().string(containsString("If you approve, this patch waits in the queue as #")))
+                    .andExpect(content().string(containsString("nothing is deployed until an operator resumes deployment")));
+            lifecycle.approve(c.id(), patch, USER);
+            mvc.perform(get("/cycles/" + c.id()).with(user(USER)))
+                    .andExpect(content().string(containsString("and waiting: automatic deployment is paused")))
+                    .andExpect(content().string(containsString("waiting (paused)")));
+        } finally {
+            control.resume(USER);
+        }
+    }
+
+    @Test
     void titlesWrapBetweenNamesAndStayEscaped() throws Exception {
         RepairCycle c = lifecycle.open("UNMATCHED", "Weird.<b>name</b>() throws X", "x " + TestDatabase.uniqueTag());
         mvc.perform(get("/cycles/" + c.id()).with(user(USER)))

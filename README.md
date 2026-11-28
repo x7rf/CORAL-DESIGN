@@ -18,7 +18,10 @@ It is a graduation project built by a team of three.
 | Prompt 03 | It has two parts:<br>• *Operator side:* sign-in, sign-out, and the branded dashboard shell (Overview, Repair cycles, Cycle history).<br>• *Repair lifecycle:* status rules, an audit trail, append-only patch and deployment records, approval and rejection, deployment pause and queue, and persistent background work. |
 | Prompt 04 | It has two parts:<br>• *Target:* the synthetic Banking System ([`bank/`](bank/README.md)) as its own Compose service, with a health endpoint, a JSON log file, two planted faults and demo data.<br>• *Detection:* CORAL collects every bank log entry as evidence, checks `/health` every interval, and opens Detected cycles from the read-only [`catalogue/`](catalogue/problem-types.yml). |
 | Prompt 05 | Gemini repair and isolated validation:<br>• *Diagnosis:* Gemini names the faulty class and method, the cause and its evidence; CORAL checks every reference against the source revision.<br>• *Baseline:* the bank's regression suite must pass and the known fault's catalogue test must fail.<br>• *Patches:* Gemini proposes a diff; each one is built and tested in a fresh validator container with no network. |
-| **Prompt 06** | **This build.** A real release of the Banking System:<br>• *Review:* risk from the validated diff, the operator's decision bound to the patch reviewed, with the risk reason, diff and test results on one page.<br>• *Release:* a FIFO deployment queue with pause; the bank's `/version`; the exact jar built from the validated source, with the running jar saved first.<br>• *Outcome:* Healed after the full observation period, or Rolled Back with the restore verified (or flagged), and email to every operator through Mailpit. |
+| Prompt 06 | A real release of the Banking System:<br>• *Review:* risk from the validated diff, the operator's decision bound to the patch reviewed, with the risk reason, diff and test results on one page.<br>• *Release:* a FIFO deployment queue with pause; the bank's `/version`; the exact jar built from the validated source, with the running jar saved first.<br>• *Outcome:* Healed after the full observation period, or Rolled Back with the restore verified (or flagged), and email to every operator through Mailpit. |
+
+| Prompt 07 | The operator interface: Cycle History opens with what failed, the proposed change, the test result and the action needed; Overview, Repair Cycles and Sign in in Light, Dark and System themes; live status that marks a stale review. |
+| **Prompt 08** | **This build.** The operator experience, verified: corrected approval wording (approval queues the patch for automatic deployment; a paused queue says the patch waits), a browser test suite ([`ui-tests/`](ui-tests/), `scripts/ui-tests.sh`), an accessibility scan of the four screens, `scripts/add-operator.sh`, and a [teammate walkthrough](docs/teammate-walkthrough.md). |
 
 See [Review, deploy and roll back](#review-deploy-and-roll-back) for how a validated patch reaches the bank.
 
@@ -84,6 +87,8 @@ CORAL has no default account. You create the first operator from credentials you
 - They are read only while the database has no operators. Once an operator exists, they are ignored and never overwrite an existing account.
 - Passwords are stored only as salted BCrypt hashes.
 - If `.env` is missing or empty and there are no operators, CORAL starts and logs how to create one.
+
+**More operators.** Add each teammate with `scripts/add-operator.sh <username> [email]` while the stack runs. The password is typed at a hidden prompt (twice) and stored only as a BCrypt hash; the email is where that operator's alerts go. Every operator gets the same alerts (D-16).
 
 **Starting over.** To start again with fresh databases for CORAL and the bank, run `docker compose down -v`, then repeat from step 2.
 
@@ -320,6 +325,16 @@ scripts/baseline-check.sh        # suite passes, then StatementMonthRolloverTest
 docker compose build validator && CORAL_DOCKER_TESTS=true ./mvnw test -Dtest=RealValidatorTest
 ```
 
+**Browser tests of the operator interface**
+
+```bash
+python3 -m pip install -r ui-tests/requirements.txt && python3 -m playwright install   # once
+scripts/ui-tests.sh                        # about 6 minutes, in Chromium
+scripts/ui-tests.sh --browser firefox      # or webkit; any pytest-playwright option is passed on
+```
+
+The script starts an isolated Compose project, `coral-uitest`, with its own volumes and the scripted repair model, adds a second operator for the run, and drives real cycles through the bank's faults. It checks: an axe accessibility scan of Sign in, Overview, Repair Cycles and Cycle History in Light, Dark and System at laptop, tablet and phone widths; keyboard access to the decision and reflow at 320 px; a rejection on a phone with JavaScript off, from the Needs attention filter and back; two operators on one patch (the stale page keeps the draft, focus and scroll, and one decision is recorded); a paused queue, resume, and the page's release facts against the stored deployment records; and the warning for a rollback that could not be verified. CORAL finds the bank by its container label, so stop any other CORAL stack first with `docker compose down` (without `-v`, which keeps its data). Screenshots and axe reports of the last run go to `ui-tests/artifacts/`.
+
 ## Layout
 
 ```
@@ -328,7 +343,9 @@ bank/                                 the synthetic Banking System (its own READ
 catalogue/problem-types.yml, tests/   known problem types and their targeted tests (read-only for CORAL)
 validator/                            validator image: Dockerfile, harness validate.sh, ApplyPatch.java
 scripts/                              trigger-fault.sh, baseline-check.sh, set-gemini-key.sh, validator-isolation-check.sh,
-                                      release-check.py (drive and inspect the release path)
+                                      release-check.py (drive and inspect the release path), add-operator.sh,
+                                      ui-tests.sh (browser tests)
+ui-tests/                             Playwright and axe browser tests of the operator interface
 scenarios/test-patches/               reproducible test patches for CORAL_REPAIR_MODEL=scripted
 src/main/java/coral/
   config/      settings (CoralProperties), security, scheduling

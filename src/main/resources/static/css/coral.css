@@ -340,7 +340,7 @@ textarea.input { min-height: 104px; resize: vertical; line-height: var(--leading
 
 /* ---------- Cycle History layout ---------- */
 .case-head { display: grid; gap: var(--space-3); }
-.case-title { font-size: var(--text-display); font-weight: 700; letter-spacing: -.02em; line-height: 1.1; overflow-wrap: break-word; }
+.case-title { font-size: var(--text-display); font-weight: 700; letter-spacing: -.02em; line-height: 1.1; overflow-wrap: anywhere; }
 .case-sub { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--text-muted); overflow-wrap: anywhere; }
 .facts-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .risk-reason { display: flex; gap: var(--space-2); align-items: flex-start; color: var(--text); max-width: 80ch; }
@@ -743,3 +743,8 @@ details.earlier .banner + .banner { margin-top: var(--space-2); }
   .stale-toast { left: max(var(--space-6), calc((100vw - var(--content-max)) / 2 + var(--space-6))); translate: none; }
 }
 @media (max-width: 639px) { .stale-toast { bottom: calc(96px + env(safe-area-inset-bottom)); } }
+/* Approval while deployment is paused: the waiting state is stated in words, on a warning surface */
+.decision-waiting { font-size: var(--text-sm); color: var(--warning-fg); background: var(--warning-bg); border-left: 4px solid var(--warning-icon);
+  border-radius: var(--radius-sm); padding: 8px 12px; }
+/* Very narrow screens (320 px, or 400 % zoom): long exception names break rather than widen the page (WCAG 1.4.10) */
+@media (max-width: 359px) { .case-title { font-size: 1.375rem; } .case-head { min-width: 0; } }

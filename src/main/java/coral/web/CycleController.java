@@ -149,6 +149,7 @@ public class CycleController {
         model.addAttribute("patchEvents", patch == null ? List.of() : patches.eventsFor(patch.id()));
         model.addAttribute("review", review);
         model.addAttribute("queuePosition", position);
+        model.addAttribute("nextQueuePosition", releases.queuePositions().size() + 1);
         model.addAttribute("release", release);
         model.addAttribute("running", releases.running());
         model.addAttribute("observationPeriod", properties.observationPeriod());
