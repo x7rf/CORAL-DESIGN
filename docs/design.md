@@ -265,7 +265,7 @@ Values below are the exact values used in the preview's CSS.
 - The floating header bar that holds the navigation tabs.
 - The theme switch on the sign-in page.
 - The phone bottom dock.
-- The floating "Decision required" pill on tablet and phone.
+- The floating "Decision required" pill, at every width while a decision is required and the decision panel is off screen.
 
 **Never used on** logs, stack traces, diffs, test output, validation results, decision controls, tables or cards.
 
@@ -320,7 +320,7 @@ Each component lists its Thymeleaf fragment name; implementation is in §8.
 | Empty state | `ui :: empty` | Focus-grid motif, a title, one sentence and an optional link. |
 | Skeleton | `ui :: skeleton` | `role="status"` with a screen-reader message. The shimmer stops under reduced motion. |
 | Freshness | `ui :: freshness` | "Updated hh:mm:ss" with a refresh icon. It turns into a stale banner after 3 × the check interval. |
-| Jump pill | `cycle :: jump` | Glass, below 1080 px, only while a decision is required. It links to `#decision` and hides once the decision panel is on screen. |
+| Jump pill | `cycle :: jump` | Glass, only while a decision is required. It links to `#decision` and hides once the decision panel is on screen. On desktop it sits over the rail column; on a phone it sits above the dock. (Prompt 07: shown on desktop too, because the first screen of a long case head does not reach the pinned decision panel.) |
 
 **Status chips: one mapping, used everywhere**
 
@@ -398,7 +398,7 @@ PHONE  < 640   : one column. Stepper in 2 × 4. Answer cards stacked. Diff hides
 - **⑦ At a glance.** Each card is a link to its section. The Decision card is amber while action is required, and green or red once decided.
 - **⑨ Proposed change.** The one-line summary is Gemini's own explanation. It needs a small backend addition (§8.4).
 - **⑪ and ⑫ sit together, on solid surfaces.**
-  - *Desktop:* the rail is sticky, so after scrolling to the diff, the test result and the Approve button are still on screen (verified in §9).
+  - *Desktop:* while a decision is required, the rail is sticky and the decision panel is pinned to its foot, so after scrolling to the diff, the test result and the Approve button are still on screen (verified in §9). Otherwise the rail scrolls with the page, so nothing in it is out of reach.
   - *Where Approve sends the patch:* it deploys immediately, or queues it when deployment is paused or busy (FR-15, FR-17). The button reads **Approve and queue** while paused.
   - *Rejecting:* the reason field is required, and quick-reason chips fill it with one tap. The decision and the reason are recorded with the username (D-06).
 - **After a decision.** ⑫ is replaced by a decision record: "Approved by ops.reviewer · 27 Nov 2026, 10:24:51 AST", or "Rejected by …" with the reason in a quote. ⑮ gains the transition with the operator's tag.
@@ -410,9 +410,9 @@ PHONE  < 640   : one column. Stepper in 2 × 4. Answer cards stacked. Diff hides
 | Loading | Header skeleton, plus skeleton cards for ⑧, ⑨ and ⑪. |
 | No patch yet (Detected, Localized, Repairing) | ⑨ is an empty state: "Gemini hasn't proposed a patch yet", with the current status. ⑪ shows the baseline once it has run. ⑫ is hidden. |
 | Unmatched | Neutral banner: "No targeted test for this fault". It explains why risk is always High. |
-| Decision required | Amber Decision card, amber bar on ⑫, and the jump pill (tablet and phone). |
+| Decision required | Amber Decision card, amber bar on ⑫, and the jump pill. |
 | Approved, queued | Decision record plus "Queued #n". The status stays Awaiting approval until deployment starts (D-05). |
-| Stale | The page polls the cycle's status every check interval. If it changed, a warning banner reads "This cycle changed since you opened it — it is now ‹status›", with a **Reload** button. The decision controls are disabled. |
+| Stale | The page polls the cycle's status every check interval. If the status, the patch or the decision changed, a fixed warning notice reads "This review is out of date" and says what changed (for example "Approved by ops.check while you were reviewing"), with a **Reload** button. The decision controls are disabled; a typed rejection reason stays in the field and in the tab's session storage; focus and the field's place on screen do not move. After Reload, the page returns to the same scroll position and offers the unsent reason if the form is gone. |
 | Decision not saved | The server answers 409 when the status is no longer Awaiting Approval. A danger banner reads "Your decision was not recorded… Nothing was deployed." |
 | Rollback not verified | A danger banner "Action needed: rollback not verified" explains what failed and notes that deployment was paused (D-04). |
 | Not found | Empty state "Cycle #n doesn't exist", with a link back to the list. |

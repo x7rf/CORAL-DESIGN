@@ -38,7 +38,12 @@ public class ReleaseView {
     public record CycleRelease(String riskReason, ValidationRuns.Run patchRun, List<String> expectedTests,
                                List<Releases.Release> releases, Releases.Release deployed, Releases.Release backup,
                                List<DeploymentEvent> events, DeploymentEvent unverified, ObservationWindows.Window window,
-                               Instant observationEnds, List<Notifications.Notification> emails) {
+                               Instant observationEnds, List<Notifications.Notification> emails, Outcome observation,
+                               Outcome rollback, List<ObservationWindows.Window> windows, String deployedLabel) {
+    }
+
+    /** One result line on the Release card: tone, a short label and the recorded detail. */
+    public record Outcome(String tone, String icon, String label, String detail) {
     }
 
     /** The bank's /version as read just now, or null. */
@@ -89,10 +94,78 @@ public class ReleaseView {
                 .reduce((a, b) -> b).orElse(null);
         Releases.Release backup = releases.backupFor(cycleId).orElse(null);
         DeploymentEvent unverified = all.isEmpty() || all.getLast().kind() != Kind.ROLLBACK_UNVERIFIED ? null : all.getLast();
-        ObservationWindows.Window window = windows.latest(cycleId).orElse(null);
+        List<ObservationWindows.Window> allWindows = windows.forCycle(cycleId);
+        ObservationWindows.Window window = allWindows.isEmpty() ? null : allWindows.getLast();
         Instant ends = window == null ? null : window.startedAt().plus(properties.observationPeriod());
         return new CycleRelease(riskReason, patchRun, List.copyOf(baselineTests.expectedFor(cycleId)), cycleReleases,
-                deployed, backup, all, unverified, window, ends, notifications.forCycle(cycleId));
+                deployed, backup, all, unverified, window, ends, notifications.forCycle(cycleId),
+                observation(all, window, ends), rollback(all), allWindows, deployedLabel(all));
+    }
+
+    /** "Deployed" only when the release answered on /version; a start that failed or is still running says so. */
+    static String deployedLabel(List<DeploymentEvent> events) {
+        DeploymentEvent started = last(events, Kind.DEPLOY_STARTED);
+        if (started == null) {
+            return null;
+        }
+        DeploymentEvent ok = last(events, Kind.DEPLOY_OK);
+        DeploymentEvent failed = last(events, Kind.DEPLOY_FAILED);
+        if (failed != null && !failed.occurredAt().isBefore(started.occurredAt())) {
+            return "Deployment attempted (failed to start)";
+        }
+        return ok != null && !ok.occurredAt().isBefore(started.occurredAt()) ? "Deployed" : "Deploying";
+    }
+
+    /** How observation ended, or that it is still running (FR-19). Null when the release never answered healthy. */
+    static Outcome observation(List<DeploymentEvent> events, ObservationWindows.Window window, Instant ends) {
+        DeploymentEvent healed = last(events, Kind.HEALED);
+        if (healed != null) {
+            return new Outcome("success", "check-circle", "Healed", healed.detail() + " on " + healed.version());
+        }
+        DeploymentEvent ok = last(events, Kind.DEPLOY_OK);
+        DeploymentEvent rollback = last(events, Kind.ROLLBACK_STARTED);
+        if (ok != null && rollback != null && rollback.occurredAt().isAfter(ok.occurredAt())) {
+            return new Outcome("danger", "x-circle", "Stopped during observation", rollback.detail());
+        }
+        if (ok != null && window != null) {
+            return new Outcome("info", "eye", "Observing", "Every health check must pass and the fault must not return until "
+                    + "the period ends");
+        }
+        DeploymentEvent failed = last(events, Kind.DEPLOY_FAILED);
+        if (failed != null) {
+            return new Outcome("danger", "x-circle", "Never observed", failed.detail());
+        }
+        return null;
+    }
+
+    /** The rollback's result (FR-20, D-04), or null when nothing was rolled back. */
+    static Outcome rollback(List<DeploymentEvent> events) {
+        DeploymentEvent started = last(events, Kind.ROLLBACK_STARTED);
+        if (started == null) {
+            DeploymentEvent healed = last(events, Kind.HEALED);
+            DeploymentEvent backup = last(events, Kind.BACKUP_SAVED);
+            return healed == null ? null : new Outcome("neutral", "check-circle", "Rollback not needed",
+                    "The release healed" + (backup == null ? "." : "; the backup of " + backup.version() + " is kept, unused."));
+        }
+        DeploymentEvent verified = last(events, Kind.ROLLBACK_VERIFIED);
+        DeploymentEvent unverified = last(events, Kind.ROLLBACK_UNVERIFIED);
+        if (unverified != null) {
+            return new Outcome("danger", "alert-circle", "Rollback not verified", "Restoring " + unverified.version()
+                    + " could not be confirmed: " + unverified.detail());
+        }
+        if (verified != null) {
+            return new Outcome("success", "rollback", "Rollback verified", "Restored " + verified.version() + ": " + verified.detail());
+        }
+        return new Outcome("warning", "rollback", "Restoring " + started.version(), "Waiting for /version to report it and for 3 "
+                + "healthy checks in a row. Reason: " + started.detail());
+    }
+
+    private static DeploymentEvent last(List<DeploymentEvent> events, Kind kind) {
+        DeploymentEvent found = null;
+        for (DeploymentEvent e : events) {
+            if (e.kind() == kind) found = e;
+        }
+        return found;
     }
 
     /** Reads the bank's /version now (D-11: never cached). */

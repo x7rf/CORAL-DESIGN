@@ -4,100 +4,124 @@
 <body>
 <a class="skip-link" href="#main">Skip to main content</a>
 <div th:replace="~{fragments/layout :: backdrop}"></div>
-<div class="app" th:attr="data-paused=${deploymentState.paused} ? 'true'">
+<div class="app" th:attr="data-paused=${deploymentState.paused} ? 'true'" data-live-url="/status" th:data-live-interval="${liveIntervalSeconds}" th:data-activity="${activity}">
   <header th:replace="~{fragments/layout :: header('overview')}"></header>
   <main id="main" tabindex="-1">
   <div class="page">
     <div th:replace="~{fragments/layout :: pauseBanner}"></div>
+    <div th:replace="~{fragments/layout :: liveNotices}"></div>
 
     <div class="page-head">
       <p class="eyebrow">Operator console</p>
       <h1 id="ov-title">Overview</h1>
-      <p class="freshness"><svg th:replace="~{fragments/layout :: iconSm('refresh')}"></svg>Updated <time th:datetime="${@display.iso(now)}" th:text="${@display.time(now)}">00:00:00</time>&nbsp;<span th:text="${@display.zone()}">UTC</span></p>
+      <p th:replace="~{fragments/layout :: freshness}"></p>
     </div>
 
-    <section class="next-action" aria-labelledby="next-title" th:if="${nextAction != null}">
-      <div class="section-gap">
-        <p class="eyebrow" style="color:var(--warning-fg)">Next action</p>
-        <h2 id="next-title" th:text="|Review the patch for cycle #${nextAction.id}|">Review the patch</h2>
-        <p class="muted" th:text="|${nextAction.title} · waiting since ${@display.time(nextAction.updatedAt)}|">title</p>
+    <!-- 1. Decisions waiting for an operator: the only thing CORAL cannot do alone. -->
+    <section class="next-action" aria-labelledby="next-title" th:unless="${awaiting.isEmpty()}">
+      <div class="na-head">
+        <p class="eyebrow eyebrow-warning">Waiting for your decision</p>
+        <h2 id="next-title" th:text="${awaiting.size() == 1} ? 'Review 1 patch' : |Review ${awaiting.size()} patches|">Review patches</h2>
       </div>
-      <a class="btn btn-primary" th:href="@{/cycles/{id}(id=${nextAction.id})}">Review patch<svg th:replace="~{fragments/layout :: icon('arrow-right')}"></svg></a>
+      <ul class="rows" role="list">
+        <li class="row-item" th:each="c : ${awaiting}">
+          <a class="r-title" th:href="@{/cycles/{id}(id=${c.id})}" >#<th:block th:text="${c.id}">1</th:block> · <th:block th:replace="~{fragments/layout :: breakable(${c.title})}">title</th:block></a>
+          <span class="r-meta"><span th:replace="~{fragments/layout :: riskChip(${c.riskLevel})}"></span><span class="subtle" th:text="|waiting since ${@display.when(c.updatedAt)}|">waiting</span></span>
+          <span class="r-side"><span class="btn btn-primary btn-sm r-cta" aria-hidden="true">Review<svg th:replace="~{fragments/layout :: iconSm('arrow-right')}"></svg></span></span>
+        </li>
+      </ul>
     </section>
+    <p class="quiet-line" th:if="${awaiting.isEmpty()}"><svg th:replace="~{fragments/layout :: icon('check-circle')}"></svg><span>Nothing is waiting for your decision.</span></p>
 
     <div class="ov-grid">
-      <section class="card ov-health" aria-labelledby="health-title">
+      <!-- 2. Target health: the last check actually recorded, its age, and whether it can still be trusted. -->
+      <section class="card ov-health" aria-labelledby="health-title" data-live="health" th:attr="data-state=${health.state}">
         <div class="card-head"><h2 id="health-title">Target health</h2><span class="subtle">Synthetic Banking System</span></div>
-        <th:block th:if="${health == null}">
-          <div class="health-now"><p class="big-state" data-tone="neutral"><svg th:replace="~{fragments/layout :: icon('clock')}"></svg>Awaiting first check</p></div>
-          <dl class="kv">
-            <dt>Last check</dt><dd>None yet</dd>
-            <dt>Check interval</dt><dd th:text="|Every ${@display.duration(checkInterval)}|">Every 10 s</dd>
-          </dl>
-          <p class="subtle" style="margin-top:var(--space-3)">CORAL has not received a health result from the Banking System yet. The first result will appear here.</p>
-        </th:block>
-        <th:block th:unless="${health == null}">
-          <div class="health-now">
-            <p class="big-state" data-tone="success" th:if="${health.ok}"><svg th:replace="~{fragments/layout :: icon('check-circle')}"></svg>Healthy</p>
-            <p class="big-state" data-tone="danger" th:unless="${health.ok}"><svg th:replace="~{fragments/layout :: icon('x-circle')}"></svg>Not healthy</p>
-          </div>
-          <dl class="kv">
-            <dt>Last check</dt><dd><time th:datetime="${@display.iso(health.checkedAt)}" th:text="${@display.time(health.checkedAt)}">00:00:00</time><th:block th:if="${health.detail != null}" th:text="| · ${health.detail}|"></th:block></dd>
-            <dt>Check interval</dt><dd th:text="|Every ${@display.duration(checkInterval)}|">Every 10 s</dd>
-          </dl>
-        </th:block>
+        <div class="health-now">
+          <p class="big-state" data-live="health-state" th:attr="data-tone=${health.tone}"><svg class="icon" aria-hidden="true"><use data-live="health-icon" th:href="|/icons/sprite.svg#i-${health.icon}|"></use></svg><span data-live="health-label" th:text="${health.label}">Healthy</span></p>
+        </div>
+        <dl class="kv">
+          <dt>Last check</dt>
+          <dd><th:block th:if="${health.checkedAt == null}"><span data-live="health-checked">None yet</span></th:block>
+            <th:block th:unless="${health.checkedAt == null}"><time data-live="health-checked" th:datetime="${@display.iso(health.checkedAt)}" th:text="${@display.when(health.checkedAt)}">00:00:00</time>
+            · <span data-live="health-age" th:text="${@display.ago(health.checkedAt, now)}">4 s ago</span></th:block></dd>
+          <dt>Result</dt><dd data-live="health-detail" th:text="${health.detail == null ? '—' : health.detail}">OK (200, status UP)</dd>
+          <dt>Check interval</dt><dd th:text="|Every ${@display.duration(checkInterval)}; stale after ${@display.duration(checkInterval.multipliedBy(3))} without a result|">Every 10 s</dd>
+        </dl>
+        <div class="checks-bar" role="img" data-live="health-bars" th:unless="${health.recent.isEmpty()}"
+             th:attr="aria-label=|Last ${health.recent.size()} checks: ${health.recentOk} passed, ${health.recent.size() - health.recentOk} failed|">
+          <span th:each="ok : ${health.recent}" th:class="${ok} ? 'good' : 'bad'"></span></div>
+        <p class="subtle" data-live="health-summary" th:unless="${health.recent.isEmpty()}" th:text="|${health.recentOk} of ${health.recent.size()} recent checks passed, oldest on the left|">30 of 30</p>
+        <p class="subtle" th:if="${health.state == 'none'}">CORAL has not recorded a health result for the Banking System yet.</p>
+        <p class="subtle">A failed check alone never opens a repair cycle (D-08); it can roll back a release under observation.</p>
       </section>
 
+      <!-- 3. Repair work in progress. -->
+      <section class="card ov-active" aria-labelledby="act-title">
+        <div class="card-head"><h2 id="act-title">Active repair work <span class="count count-info" th:text="${active.size()}">0</span></h2>
+          <a class="link-arrow" href="/cycles?filter=active">All active<svg th:replace="~{fragments/layout :: iconSm('arrow-right')}"></svg></a></div>
+        <p class="subtle" th:if="${active.isEmpty() and approvedWaiting.isEmpty()}">No repair work is running.</p>
+        <ul class="rows" role="list" th:unless="${active.isEmpty() and approvedWaiting.isEmpty()}">
+          <li class="row-item" th:each="c : ${active}">
+            <a class="r-title" th:href="@{/cycles/{id}(id=${c.id},from='active')}" >#<th:block th:text="${c.id}">1</th:block> · <th:block th:replace="~{fragments/layout :: breakable(${c.title})}">title</th:block></a>
+            <span class="r-meta"><span th:replace="~{fragments/layout :: statusChip(${c.status})}"></span>
+              <th:block th:if="${queued.containsKey(c.id)}"><span th:replace="~{fragments/layout :: queueChip(${queued.get(c.id)})}"></span></th:block>
+              <span class="subtle" th:if="${c.failedAttempts > 0}" th:text="|${c.failedAttempts} failed ${c.failedAttempts == 1 ? 'attempt' : 'attempts'}|"></span></span>
+            <span class="r-side"><time th:datetime="${@display.iso(c.updatedAt)}" th:text="${@display.when(c.updatedAt)}">00:00</time><svg th:replace="~{fragments/layout :: icon('chevron-right')}"></svg></span>
+          </li>
+          <li class="row-item" th:each="c : ${approvedWaiting}">
+            <a class="r-title" th:href="@{/cycles/{id}(id=${c.id})}" >#<th:block th:text="${c.id}">1</th:block> · <th:block th:replace="~{fragments/layout :: breakable(${c.title})}">title</th:block></a>
+            <span class="r-meta"><span th:replace="~{fragments/layout :: statusChip(${c.status})}"></span><span class="subtle">approved</span>
+              <th:block th:if="${queued.containsKey(c.id)}"><span th:replace="~{fragments/layout :: queueChip(${queued.get(c.id)})}"></span></th:block></span>
+            <span class="r-side"><time th:datetime="${@display.iso(c.updatedAt)}" th:text="${@display.when(c.updatedAt)}">00:00</time><svg th:replace="~{fragments/layout :: icon('chevron-right')}"></svg></span>
+          </li>
+        </ul>
+      </section>
+
+      <!-- 4. Automatic deployment: pause and resume, with the scope of a pause stated plainly. -->
       <section class="card ov-deploy" aria-labelledby="deploy-title">
         <div class="card-head"><h2 id="deploy-title">Automatic deployment</h2>
-          <span class="chip" data-tone="info" th:unless="${deploymentState.paused}"><svg th:replace="~{fragments/layout :: icon('activity')}"></svg>Running</span>
-          <span class="chip" data-tone="warning" th:if="${deploymentState.paused}"><svg th:replace="~{fragments/layout :: icon('pause-circle')}"></svg>Paused</span></div>
-        <p th:unless="${deploymentState.paused}" th:text="|Low-risk and approved patches deploy one at a time. Queue: ${queueLength == 0 ? 'empty' : queueLength + ' waiting'}.|">Queue: empty.</p>
-        <p th:if="${deploymentState.paused}"><strong th:text="|Paused by ${deploymentState.changedBy} at ${@display.time(deploymentState.changedAt)}.|">Paused.</strong>
-          <th:block th:text="| Queue: ${queueLength} waiting.|"></th:block></p>
-        <ul class="keeps" role="list" aria-label="While deployment is paused">
-          <li><svg class="icon go" aria-hidden="true"><use href="/icons/sprite.svg#i-check-circle"></use></svg><span><strong>Keeps running:</strong> fault detection, diagnosis, patch generation, validation and approvals.</span></li>
-          <li><svg class="icon stop" aria-hidden="true"><use href="/icons/sprite.svg#i-pause-circle"></use></svg><span><strong>Waits:</strong> new deployments only. Ready patches join the queue and deploy in order after you resume.</span></li>
-        </ul>
-        <form method="post" th:action="@{/deployment/pause}" th:unless="${deploymentState.paused}">
-          <button type="submit" class="btn btn-secondary"><svg th:replace="~{fragments/layout :: icon('pause-circle')}"></svg>Pause deployment</button></form>
-        <form method="post" th:action="@{/deployment/resume}" th:if="${deploymentState.paused}">
-          <button type="submit" class="btn btn-primary"><svg th:replace="~{fragments/layout :: icon('play-circle')}"></svg>Resume deployment</button></form>
+          <span class="chip when-running" data-tone="info"><svg th:replace="~{fragments/layout :: icon('activity')}"></svg>Running</span>
+          <span class="chip when-paused" data-tone="warning"><svg th:replace="~{fragments/layout :: icon('pause-circle')}"></svg>Paused</span></div>
+        <div class="deploy-body">
+          <div>
+            <p class="when-running" th:text="|Low-risk and approved patches deploy one at a time. Queue: ${queueLength == 0 ? 'empty' : queueLength + ' waiting'}.|">Queue: empty.</p>
+            <p class="when-paused"><strong data-live="paused-by" th:text="|Paused by ${deploymentState.changedBy} · ${@display.when(deploymentState.changedAt)}.|">Paused.</strong>
+              <th:block th:text="| Queue: ${queueLength} waiting.|"></th:block></p>
+            <ul class="keeps" role="list" aria-label="What a pause affects">
+              <li><svg class="icon go" aria-hidden="true"><use href="/icons/sprite.svg#i-check-circle"></use></svg><span><strong>Monitoring continues:</strong> health checks, log collection and fault detection, diagnosis, patch generation, validation, approvals, and any observation or rollback already in progress.</span></li>
+              <li><svg class="icon stop" aria-hidden="true"><use href="/icons/sprite.svg#i-pause-circle"></use></svg><span><strong>Pause stops only new deployments.</strong> Ready patches join the queue and deploy in order after you resume.</span></li>
+            </ul>
+          </div>
+          <div class="deploy-actions">
+            <form method="post" th:action="@{/deployment/pause}" class="when-running"><input type="hidden" name="returnTo" value="/">
+              <button type="submit" class="btn btn-secondary"><svg th:replace="~{fragments/layout :: icon('pause-circle')}"></svg>Pause deployment</button></form>
+            <form method="post" th:action="@{/deployment/resume}" class="when-paused"><input type="hidden" name="returnTo" value="/">
+              <button type="submit" class="btn btn-primary"><svg th:replace="~{fragments/layout :: icon('play-circle')}"></svg>Resume deployment</button></form>
+          </div>
+        </div>
       </section>
 
-      <section class="empty ov-wide" th:if="${totalCycles == 0}" aria-labelledby="empty-title" style="grid-column: 1 / -1">
+      <section class="empty ov-wide" th:if="${totalCycles == 0}" aria-labelledby="empty-title">
         <svg class="motif" aria-hidden="true"><use href="/icons/sprite.svg#motif-focus"></use></svg>
         <h2 id="empty-title">No repair cycles yet</h2>
-        <p class="subtle">A cycle appears here when CORAL detects a fault in the Banking System.</p>
+        <p class="subtle">CORAL is watching the Banking System. A cycle appears here when it detects a fault.</p>
       </section>
 
-      <th:block th:unless="${totalCycles == 0}">
-      <section class="card ov-attention ov-wide" aria-labelledby="att-title">
-        <div class="card-head"><h2 id="att-title">Needs attention <span class="count" th:text="${attention.size()}">0</span></h2>
-          <a class="link-arrow" href="/cycles?filter=attention">All cycles<svg th:replace="~{fragments/layout :: iconSm('arrow-right')}"></svg></a></div>
-        <p class="subtle" th:if="${attention.isEmpty()}">Nothing needs you right now.</p>
-        <ul class="rows" role="list" th:unless="${attention.isEmpty()}">
-          <li class="row-item" th:each="c : ${attention}">
-            <a class="r-title" th:href="@{/cycles/{id}(id=${c.id})}" th:text="|#${c.id} · ${c.title}|">#1 · title</a>
-            <span class="r-meta"><span th:replace="~{fragments/layout :: statusChip(${c.status})}"></span><span th:replace="~{fragments/layout :: riskChip(${c.riskLevel})}"></span></span>
-            <span class="r-side"><time th:datetime="${@display.iso(c.updatedAt)}" th:text="${@display.time(c.updatedAt)}">00:00</time><svg th:replace="~{fragments/layout :: icon('chevron-right')}"></svg></span>
+      <!-- 5. Recent outcomes that need a look: Unresolved or Rolled Back in the last 24 hours. -->
+      <section class="card ov-attention ov-wide" aria-labelledby="att-title" th:unless="${totalCycles == 0}">
+        <div class="card-head"><h2 id="att-title">Recent problems <span class="count" th:text="${recent.size()}">0</span></h2>
+          <a class="link-arrow" href="/cycles?filter=attention">Needs attention<svg th:replace="~{fragments/layout :: iconSm('arrow-right')}"></svg></a></div>
+        <p class="subtle" th:if="${recent.isEmpty()}">No cycle ended Unresolved or Rolled Back in the last 24 hours.</p>
+        <ul class="rows" role="list" th:unless="${recent.isEmpty()}">
+          <li class="row-item" th:each="c : ${recent}">
+            <a class="r-title" th:href="@{/cycles/{id}(id=${c.id},from='attention')}" >#<th:block th:text="${c.id}">1</th:block> · <th:block th:replace="~{fragments/layout :: breakable(${c.title})}">title</th:block></a>
+            <span class="r-meta"><span th:replace="~{fragments/layout :: statusChip(${c.status})}"></span><span th:replace="~{fragments/layout :: riskChip(${c.riskLevel})}"></span>
+              <th:block th:if="${unverified.contains(c.id)}"><span th:replace="~{fragments/layout :: unverifiedChip}"></span></th:block></span>
+            <span class="r-side"><time th:datetime="${@display.iso(c.updatedAt)}" th:text="${@display.when(c.updatedAt)}">00:00</time><svg th:replace="~{fragments/layout :: icon('chevron-right')}"></svg></span>
           </li>
         </ul>
       </section>
-
-      <section class="card ov-active ov-wide" aria-labelledby="act-title">
-        <div class="card-head"><h2 id="act-title">Active repair work <span class="count" style="background:var(--info-bg);color:var(--info-fg);border-color:var(--info-border)" th:text="${active.size()}">0</span></h2></div>
-        <p class="subtle" th:if="${active.isEmpty()}">No repair work is running.</p>
-        <ul class="rows" role="list" th:unless="${active.isEmpty()}">
-          <li class="row-item" th:each="c : ${active}">
-            <a class="r-title" th:href="@{/cycles/{id}(id=${c.id})}" th:text="|#${c.id} · ${c.title}|">#1 · title</a>
-            <span class="r-meta"><span th:replace="~{fragments/layout :: statusChip(${c.status})}"></span><span class="ptype" th:text="${c.problemType}">TYPE</span>
-              <span class="subtle" th:if="${c.failedAttempts > 0}" th:text="|${c.failedAttempts} failed attempt(s)|"></span></span>
-            <span class="r-side"><time th:datetime="${@display.iso(c.updatedAt)}" th:text="${@display.time(c.updatedAt)}">00:00</time><svg th:replace="~{fragments/layout :: icon('chevron-right')}"></svg></span>
-          </li>
-        </ul>
-      </section>
-      </th:block>
     </div>
   </div>
   </main>

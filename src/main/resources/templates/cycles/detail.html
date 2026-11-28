@@ -4,31 +4,59 @@
 <body>
 <a class="skip-link" href="#main">Skip to main content</a>
 <div th:replace="~{fragments/layout :: backdrop}"></div>
-<div class="app" th:attr="data-paused=${deploymentState.paused} ? 'true'">
+<div class="app" th:with="awaiting=${reviewModel.decisionRequired}, listUrl=${from == 'all'} ? '/cycles' : |/cycles?filter=${from}|"
+     th:attr="data-paused=${deploymentState.paused} ? 'true'" th:data-live-url="|/cycles/${cycle.id}/status|"
+     th:data-live-interval="${liveIntervalSeconds}" th:data-activity="${activity}" th:data-cycle-id="${cycle.id}"
+     th:data-status="${cycle.status.name()}" th:data-patch="${patch != null ? patch.id : ''}"
+     th:data-decision="${review != null ? review.decision.name() : ''}">
   <header th:replace="~{fragments/layout :: header('cycles')}"></header>
   <main id="main" tabindex="-1">
-  <div class="page" th:with="awaiting=${cycle.status.name() == 'AWAITING_APPROVAL' and review == null}" th:classappend="${awaiting} ? 'awaiting-decision'">
+  <div class="page" th:classappend="${awaiting} ? 'awaiting-decision'">
     <div th:replace="~{fragments/layout :: pauseBanner}"></div>
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="/cycles">Repair cycles</a><svg th:replace="~{fragments/layout :: iconSm('chevron-right')}"></svg><span aria-current="page" th:text="|Cycle #${cycle.id}|">Cycle</span></nav>
+    <div th:replace="~{fragments/layout :: liveNotices}"></div>
+    <nav class="crumbs" aria-label="Breadcrumb"><a th:href="${listUrl}" th:text="${from == 'all'} ? 'Repair cycles' : |Repair cycles (${from == 'attention' ? 'needs attention' : from})|">Repair cycles</a><svg th:replace="~{fragments/layout :: iconSm('chevron-right')}"></svg><span aria-current="page" th:text="|Cycle #${cycle.id}|">Cycle</span></nav>
+
+    <!-- Outcome of a decision just submitted (Post/Redirect/Get). A refused rejection keeps the typed reason. -->
+    <div class="banner" data-tone="success" role="status" th:if="${notice != null}" id="decision-notice" tabindex="-1"><svg th:replace="~{fragments/layout :: icon('check-circle')}"></svg><div class="banner-body"><strong th:text="${notice}">Done</strong></div></div>
+    <div class="banner" data-tone="danger" role="alert" th:if="${decisionError != null}" id="decision-error" tabindex="-1"><svg th:replace="~{fragments/layout :: icon('alert-circle')}"></svg>
+      <div class="banner-body"><strong>Your decision was not recorded</strong><span th:text="${decisionError}">reason</span>
+        <span th:if="${reason != null and !#strings.isEmpty(reason) and !awaiting}">Your reason was kept here: <q class="kept-reason" th:text="${reason}">reason</q></span>
+        <span>Nothing was deployed.</span></div></div>
+
+    <!-- D-04: an unverified rollback outranks everything else on the page. -->
+    <div class="banner banner-priority" data-tone="danger" role="alert" th:if="${release.unverified != null}" id="rollback-alert">
+      <svg th:replace="~{fragments/layout :: icon('alert-circle')}"></svg>
+      <div class="banner-body"><strong>Rollback not verified: action needed</strong>
+        <span th:text="|CORAL could not confirm that the bank runs ${release.unverified.version} again: ${release.unverified.detail}.|">reason</span>
+        <span th:if="${deploymentState.paused}" th:text="|Automatic deployment is paused (by ${deploymentState.changedBy}, ${@display.when(deploymentState.changedAt)}). Check that the bank runs ${release.unverified.version} and is healthy, then resume deployment.|">paused</span>
+        <span th:unless="${deploymentState.paused}" th:text="|Automatic deployment was resumed by ${deploymentState.changedBy} at ${@display.when(deploymentState.changedAt)}.|">resumed</span></div>
+      <div class="banner-actions"><a class="btn btn-secondary btn-sm" href="#release">See the release records<svg th:replace="~{fragments/layout :: iconSm('arrow-down')}"></svg></a></div>
+    </div>
 
     <div class="case-head">
       <p class="eyebrow" th:text="|Repair cycle #${cycle.id} · ${cycle.unmatched ? 'unmatched error' : 'known problem type'}|">Repair cycle</p>
-      <h1 class="case-title" th:text="${cycle.title}">Title</h1>
+      <h1 class="case-title"><th:block th:replace="~{fragments/layout :: breakable(${cycle.title})}">Title</th:block></h1>
       <p class="case-sub" th:text="${cycle.errorMessage}">message</p>
       <div class="facts-row">
         <span class="chip"><span class="sr-only">Problem type: </span><span class="ptype" th:text="${cycle.problemType}">TYPE</span></span>
-        <span class="chip-lg" th:replace="~{fragments/layout :: statusChip(${cycle.status})}"></span>
+        <span class="chip-lg" data-live="status-chip" th:replace="~{fragments/layout :: statusChip(${cycle.status})}"></span>
         <span th:replace="~{fragments/layout :: riskChip(${cycle.riskLevel})}"></span>
-        <span class="chip" th:if="${queuePosition > 0}"><svg th:replace="~{fragments/layout :: icon('clock')}"></svg>Queued #<th:block th:text="${queuePosition}">1</th:block></span>
-        <span class="chip flag-danger" data-tone="danger" th:if="${release.unverified != null}"><svg th:replace="~{fragments/layout :: icon('alert-circle')}"></svg>Rollback not verified</span>
-        <span class="freshness"><svg th:replace="~{fragments/layout :: iconSm('clock')}"></svg>Last update <time th:datetime="${@display.iso(cycle.updatedAt)}" th:text="${@display.time(cycle.updatedAt)}">00:00:00</time></span>
+        <span class="subtle" th:if="${cycle.riskLevel == null}">Risk not classified yet</span>
+        <th:block th:if="${queuePosition > 0}"><span th:replace="~{fragments/layout :: queueChip(${queuePosition})}"></span></th:block>
+        <th:block th:if="${release.unverified != null}"><span th:replace="~{fragments/layout :: unverifiedChip}"></span></th:block>
+        <span class="freshness"><svg th:replace="~{fragments/layout :: iconSm('clock')}"></svg>Last update <time th:datetime="${@display.iso(cycle.updatedAt)}" th:text="${@display.when(cycle.updatedAt)}">00:00:00</time></span>
       </div>
-      <div class="banner" data-tone="success" role="status" th:if="${notice != null}"><svg th:replace="~{fragments/layout :: icon('check-circle')}"></svg><div class="banner-body"><strong th:text="${notice}">Done</strong></div></div>
-      <div class="banner" data-tone="danger" role="alert" th:if="${decisionError != null}"><svg th:replace="~{fragments/layout :: icon('alert-circle')}"></svg>
-        <div class="banner-body"><strong>Your decision was not recorded</strong><span th:text="${decisionError}">reason</span></div></div>
-      <div class="banner" data-tone="danger" role="alert" th:if="${release.unverified != null}"><svg th:replace="~{fragments/layout :: icon('alert-circle')}"></svg>
-        <div class="banner-body"><strong>ACTION NEEDED: rollback not verified</strong><span th:text="|${release.unverified.detail}. CORAL paused automatic deployment; check the bank by hand, then resume deployment.|">reason</span></div></div>
+      <p th:replace="~{fragments/layout :: freshness}"></p>
     </div>
+
+    <!-- The four answers (docs/design.md §1): what failed, what is proposed, did the tests pass, what to do. -->
+    <section class="glance" aria-labelledby="glance-title">
+      <h2 class="sr-only" id="glance-title">At a glance</h2>
+      <a class="answer" th:each="a : ${reviewModel.answers}" th:href="${a.href}" th:attr="data-tone=${a.tone},data-answer=${a.key}">
+        <span class="q" th:text="${a.question}">Question</span>
+        <span class="a"><svg th:replace="~{fragments/layout :: icon(${a.icon})}"></svg><span th:text="${a.answer}">Answer</span></span>
+        <span class="d" th:text="${a.detail}">detail</span></a>
+    </section>
 
     <section class="card lifecycle" aria-labelledby="stages-title">
       <h2 class="sr-only" id="stages-title">Lifecycle stages</h2>
@@ -42,8 +70,8 @@
 
     <div class="detail-layout">
       <section class="card" id="diagnosis" aria-labelledby="diag-title">
-        <div class="card-head"><h2 id="diag-title">Diagnosis</h2>
-          <span class="tag tag-ai" th:if="${diagnosis != null}"><svg th:replace="~{fragments/layout :: icon('sparkle')}"></svg><th:block th:text="${diagnosis.model.startsWith('scripted')} ? 'Scripted test patch, not Gemini' : |Written by Gemini (${diagnosis.model})|">Written by Gemini</th:block> · <time th:datetime="${@display.iso(diagnosis.createdAt)}" th:text="${@display.time(diagnosis.createdAt)}">00:00:00</time></span></div>
+        <div class="card-head"><h2 id="diag-title">What failed: diagnosis</h2>
+          <span class="tag tag-ai" th:if="${diagnosis != null}"><svg th:replace="~{fragments/layout :: icon('sparkle')}"></svg><th:block th:text="${reviewModel.author.label}">Written by Gemini</th:block> · <time th:datetime="${@display.iso(diagnosis.createdAt)}" th:text="${@display.when(diagnosis.createdAt)}">00:00:00</time></span></div>
         <p class="subtle" th:if="${diagnosis == null}">No diagnosis yet. Gemini diagnoses the fault while the cycle is Detected.</p>
         <dl class="facts" th:if="${diagnosis != null}">
           <div><dt>Faulty method</dt><dd><code class="mono" th:text="|${diagnosis.faultyClass}.${diagnosis.faultyMethod}|">Class.method</code></dd></div>
@@ -54,30 +82,162 @@
           <div><dt th:text="|Source lines ${diagnosis.sourceStart}–${diagnosis.sourceEnd}|">Source lines</dt><dd>
             <div class="file-head"><svg th:replace="~{fragments/layout :: iconSm('file-code')}"></svg><span class="path" th:text="${diagnosis.sourceFile}">path</span></div>
             <div class="code-block out" role="region" aria-label="Cited source lines" tabindex="0"><code><span class="out-line" th:each="line : ${diagnosis.sourceExcerpt.split('\n')}" th:text="${line}">line</span></code></div>
-            <p class="subtle">Checked against revision <span class="mono" th:text="${diagnosis.revision}">src-…</span></p></dd></div>
+            <p class="subtle">Checked by CORAL against revision <span class="mono" th:text="${diagnosis.revision}">src-…</span></p></dd></div>
         </dl>
       </section>
 
       <section class="card" id="patch" aria-labelledby="patch-title">
         <div class="card-head"><h2 id="patch-title">Proposed change</h2>
-          <span class="tag tag-ai" th:if="${patch != null}"><svg th:replace="~{fragments/layout :: icon('sparkle')}"></svg><th:block th:text="${diagnosis != null and diagnosis.model.startsWith('scripted')} ? 'Scripted test patch' : 'Written by Gemini'">Written by Gemini</th:block> · attempt <th:block th:text="${patch.attemptNo}">1</th:block> · patch <th:block th:text="${patch.id}">1</th:block></span></div>
+          <span class="tag tag-ai" th:if="${patch != null}"><svg th:replace="~{fragments/layout :: icon('sparkle')}"></svg><th:block th:text="${reviewModel.author.label}">Written by Gemini</th:block> · attempt <th:block th:text="${patch.attemptNo}">1</th:block> · patch <th:block th:text="${patch.id}">1</th:block></span></div>
         <div class="empty" th:if="${patch == null}">
           <svg class="motif" aria-hidden="true"><use href="/icons/sprite.svg#motif-focus"></use></svg>
-          <strong>Gemini hasn't proposed a patch yet</strong>
+          <strong>No patch has been proposed yet</strong>
           <span class="subtle" th:text="|Status: ${@display.label(cycle.status)}.|">Status</span>
         </div>
         <th:block th:if="${patch != null}">
-          <p th:if="${patch.summary != null}" th:text="${patch.summary}" style="margin-bottom:var(--space-4)">summary</p>
-          <div class="code-toolbar"><span class="subtle">Validated against release <span class="mono" th:text="${patch.baseVersion}">sha</span></span>
-            <button type="button" class="btn btn-secondary btn-sm toggle" aria-pressed="true" data-wrap="diff-1"><svg th:replace="~{fragments/layout :: iconSm('wrap')}"></svg>Wrap lines</button></div>
-          <div class="file-head" th:each="f : ${patch.changedFiles}"><svg th:replace="~{fragments/layout :: iconSm('file-code')}"></svg><span class="path" th:text="${f}">path</span></div>
-          <div class="code-block out" id="diff-1" role="region" aria-label="Patch diff" tabindex="0"><code><span class="out-line" th:each="line : ${patch.diff.split('\n')}" th:text="${line}">line</span></code></div>
+          <p class="risk-line" th:if="${release.riskReason != null}"><span th:replace="~{fragments/layout :: riskChip(${cycle.riskLevel})}"></span><span th:text="${release.riskReason}">reason</span></p>
+          <p class="patch-summary" th:if="${patch.summary != null}" th:text="${patch.summary}">summary</p>
+          <div class="code-toolbar"><span class="subtle" th:text="|${files.size()} ${files.size() == 1 ? 'file' : 'files'} · validated against release ${patch.baseVersion}|">1 file</span>
+            <button type="button" class="btn btn-secondary btn-sm toggle" aria-pressed="true" data-wrap="diff-files" hidden><svg th:replace="~{fragments/layout :: iconSm('wrap')}"></svg>Wrap lines</button></div>
+          <div id="diff-files" class="diff-files">
+            <div class="diff-file" th:each="f, it : ${files}">
+              <div class="file-head"><svg th:replace="~{fragments/layout :: iconSm('file-code')}"></svg><span class="path" th:text="${f.path}">path</span>
+                <span class="diffstat"><span class="add" th:text="|+${f.added}|">+1</span> <span class="del" th:text="|−${f.removed}|">−1</span><span class="sr-only"> lines</span></span></div>
+              <div class="code-block" role="region" th:attr="aria-label=|Diff of ${f.fileName}|" tabindex="0">
+                <div class="diff">
+                  <th:block th:each="l : ${f.lines}">
+                    <div class="dl hunk" th:if="${l.kind == 'hunk'}" th:text="${l.text}">@@</div>
+                    <div th:unless="${l.kind == 'hunk'}" th:class="|dl ${l.kind == 'ctx' ? '' : l.kind}|"><span class="ln ln-old" th:text="${l.oldNo}"></span><span class="ln" th:text="${l.newNo}"></span><span class="mk" aria-hidden="true" th:text="${l.kind == 'add' ? '+' : l.kind == 'del' ? '−' : ' '}"> </span><span class="cd"><span class="sr-only" th:if="${l.kind == 'add'}">Added: </span><span class="sr-only" th:if="${l.kind == 'del'}">Removed: </span><th:block th:text="${l.text}">code</th:block></span></div>
+                  </th:block>
+                </div>
+              </div>
+            </div>
+          </div>
+          <details class="disclose earlier" th:unless="${earlier.isEmpty()}">
+            <summary><svg class="icon chev" aria-hidden="true"><use href="/icons/sprite.svg#i-chevron-down"></use></svg><th:block th:text="|Earlier ${earlier.size() == 1 ? 'attempt' : 'attempts'} (${earlier.size()})|">Earlier attempts</th:block></summary>
+            <div class="banner" data-tone="danger" th:each="e : ${earlier}">
+              <svg th:replace="~{fragments/layout :: icon('x-circle')}"></svg>
+              <div class="banner-body"><strong th:text="|Attempt ${e.patch.attemptNo} · ${e.patch.changedFiles.size()} file(s) · ${e.run == null ? 'not validated' : (e.run.passed ? 'passed' : 'rejected')}|">Attempt 1</strong>
+                <span th:if="${e.run != null}" th:text="|${e.run.summary} · ${@display.when(e.run.finishedAt)}|">summary</span>
+                <span class="subtle" th:if="${e.patch.summary != null}" th:text="${e.patch.summary}">summary</span></div>
+            </div>
+          </details>
         </th:block>
+      </section>
+
+      <!-- Risk, tests and the decision, side by side on solid surfaces; sticky beside the diff on desktop. -->
+      <section class="review" aria-label="Risk, tests and decision">
+        <div class="card review-card">
+          <div class="validation" id="validation">
+            <h2>Risk and tests</h2>
+            <div class="risk-reason" th:if="${release.riskReason != null}">
+              <span th:replace="~{fragments/layout :: riskChip(${cycle.riskLevel})}"></span>
+              <p th:text="${release.riskReason}">High: changed class TransferService matches the money rule</p>
+            </div>
+            <p class="result-line" th:attr="data-tone=${reviewModel.checksTone}"><svg th:replace="~{fragments/layout :: icon(${reviewModel.checksTone == 'success' ? 'check-circle' : reviewModel.checksTone == 'danger' ? 'x-circle' : 'info-circle'})}"></svg><th:block th:text="${reviewModel.checksSummary}">All checks passed</th:block></p>
+            <ul class="checks" role="list" th:unless="${reviewModel.checks.isEmpty()}" aria-label="Validator checks for the latest run">
+              <li th:each="c : ${reviewModel.checks}" th:attr="data-result=${c.state}"><svg th:replace="~{fragments/layout :: icon(${c.icon})}"></svg>
+                <span class="c-label" th:text="${c.label}">Build</span><span class="c-meta" th:text="${c.detail}">detail</span></li>
+            </ul>
+            <p class="subtle actor-line">Run by the isolated validator <span th:replace="~{fragments/layout :: systemTag}"></span></p>
+            <details class="disclose" th:unless="${release.expectedTests.isEmpty()}">
+              <summary><svg class="icon chev" aria-hidden="true"><use href="/icons/sprite.svg#i-chevron-down"></use></svg><th:block th:text="|The ${release.expectedTests.size()} regression tests from the baseline|">expected tests</th:block></summary>
+              <p class="subtle">Each must run and pass again for every candidate; a missing report rejects it.</p>
+              <ul class="mono test-list"><li th:each="t : ${release.expectedTests}" th:text="${t}">bank.admin.X#test</li></ul>
+            </details>
+            <details class="disclose" th:unless="${runs.isEmpty()}">
+              <summary><svg class="icon chev" aria-hidden="true"><use href="/icons/sprite.svg#i-chevron-down"></use></svg><th:block th:text="|All validator runs (${runs.size()})|">runs</th:block></summary>
+              <ul class="checks" role="list" aria-label="Validator runs">
+                <li th:each="row : ${runs}" th:attr="data-result=${row.run.passed} ? 'pass' : 'fail'">
+                  <svg th:replace="~{fragments/layout :: icon(${row.run.passed} ? 'check-circle' : 'x-circle')}"></svg>
+                  <span class="c-label" th:text="|${row.label}: ${row.run.passed ? 'passed' : 'failed'}|">Baseline: passed</span>
+                  <span class="c-meta" th:text="|${row.run.summary} · ${row.run.revision} · ${@display.when(row.run.finishedAt)}|">summary</span></li>
+              </ul>
+            </details>
+          </div>
+
+          <div class="decision" id="decision" tabindex="-1" aria-labelledby="decision-title">
+            <h2 id="decision-title" th:text="${awaiting} ? 'Your decision' : 'Decision'">Decision</h2>
+            <th:block th:if="${awaiting}">
+              <p><strong>Approval required.</strong> <th:block th:text="|${@display.risk(cycle.riskLevel).label()} patches are never deployed automatically.|"></th:block></p>
+              <p class="decision-scope" th:text="|You are deciding on patch ${patch.id} (attempt ${patch.attemptNo}), exactly as shown above, validated on ${patch.baseVersion}.|">scope</p>
+              <p class="decision-effect when-running">Approving queues the patch; it deploys when no other release is deploying, being observed or rolling back.</p>
+              <p class="decision-effect when-paused">Deployment is paused, so an approved patch waits in the queue until someone resumes deployment.</p>
+              <form method="post" th:action="@{/cycles/{id}/approve(id=${cycle.id})}" data-decision-form>
+                <input type="hidden" name="patchId" th:value="${patch.id}"><input type="hidden" name="from" th:value="${from}">
+                <button class="btn btn-primary btn-block" type="submit" data-decision-action><svg th:replace="~{fragments/layout :: icon('check-circle')}"></svg><span class="when-running" th:text="|Approve patch ${patch.id}|">Approve</span><span class="when-paused" th:text="|Approve patch ${patch.id} and queue it|">Approve and queue</span></button>
+              </form>
+              <details class="reject" id="reject" th:attr="open=${reason != null} ? 'open'">
+                <summary><svg th:replace="~{fragments/layout :: icon('x-circle')}"></svg>Reject with a reason</summary>
+                <form class="reject-form" method="post" th:action="@{/cycles/{id}/reject(id=${cycle.id})}" data-decision-form>
+                  <input type="hidden" name="patchId" th:value="${patch.id}"><input type="hidden" name="from" th:value="${from}">
+                  <label class="label" for="reason">Why are you rejecting this patch? <span class="muted">(required)</span></label>
+                  <div class="quick-reasons" role="group" aria-label="Insert a common reason">
+                    <button type="button" class="chip-btn" data-reason="The patch changes behaviour beyond the fault.">Changes more than the fault</button>
+                    <button type="button" class="chip-btn" data-reason="This needs a manual fix by the team.">Needs a manual fix</button>
+                  </div>
+                  <textarea class="input" id="reason" name="reason" maxlength="500" required aria-describedby="reason-hint" th:attr="data-reason-key=|coral-reason-${cycle.id}|" th:text="${reason}"></textarea>
+                  <p class="hint" id="reason-hint">Saved with your username in the cycle history. Rejecting marks the cycle Unresolved and emails every operator.</p>
+                  <button class="btn btn-danger btn-block" type="submit" data-decision-action>Reject patch</button>
+                </form>
+              </details>
+              <p class="signed-as"><svg th:replace="~{fragments/layout :: iconSm('user')}"></svg>Recorded as <strong th:text="${currentUser}">operator</strong></p>
+            </th:block>
+            <div class="record" th:if="${review != null}" th:attr="data-tone=${review.decision.name() == 'APPROVED'} ? 'success' : 'danger',data-review-reason=${review.reason}" role="status">
+              <p class="who"><svg th:replace="~{fragments/layout :: icon(${review.decision.name() == 'APPROVED'} ? 'check-circle' : 'x-circle')}"></svg><th:block th:text="${review.decision.name() == 'APPROVED'} ? 'Approved by ' : 'Rejected by '"></th:block><th:block th:text="${review.reviewedBy}">operator</th:block></p>
+              <p class="subtle"><time th:datetime="${@display.iso(review.reviewedAt)}" th:text="|${@display.dateTime(review.reviewedAt)} ${@display.zone()}|">time</time> · <th:block th:text="|patch ${review.patchId}|">patch</th:block></p>
+              <blockquote th:if="${review.reason != null}" th:text="${review.reason}">reason</blockquote>
+              <p class="subtle" th:if="${queuePosition > 0}" th:text="|Queued #${queuePosition}: it deploys when it reaches the front of the queue.|">queued</p>
+            </div>
+            <p class="subtle" th:if="${!awaiting and review == null}" th:text="${cycle.riskLevel != null and cycle.riskLevel.name() == 'LOW'} ? 'No decision is needed: Low-risk patches deploy without approval (FR-15).' : 'No decision is needed at this stage.'">No decision is needed at this stage.</p>
+            <div class="kept-reason-box" data-kept-reason hidden>
+              <p><strong>Your unsent reason</strong> (kept in this browser tab):</p><blockquote data-kept-reason-text></blockquote>
+              <button type="button" class="btn btn-ghost btn-sm" data-kept-reason-discard>Discard it</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" id="release" aria-labelledby="release-title">
+        <div class="card-head"><h2 id="release-title">Release</h2>
+          <span class="subtle" th:if="${running != null}">The bank runs <span class="mono" th:text="${running.version}">src-…</span> now</span>
+          <span class="subtle" th:if="${running == null}">The bank's /version does not answer right now</span></div>
+        <p class="subtle" th:if="${release.events.isEmpty()}" th:text="${queuePosition > 0} ? |Queued #${queuePosition}: it deploys when it reaches the front of the queue and deployment is not paused.| : 'Nothing has been deployed for this cycle.'">Nothing deployed</p>
+        <ul class="outcomes" role="list" th:if="${release.observation != null or release.rollback != null}">
+          <!-- A rollback that needs attention comes first; "Rollback not needed" follows the observation result -->
+          <li th:if="${release.rollback != null and release.rollback.tone != 'neutral'}" th:attr="data-tone=${release.rollback.tone}"><svg th:replace="~{fragments/layout :: icon(${release.rollback.icon})}"></svg>
+            <span class="o-label" th:text="${release.rollback.label}">Rollback</span><span class="o-detail" th:text="${release.rollback.detail}">detail</span></li>
+          <li th:if="${release.observation != null}" th:attr="data-tone=${release.observation.tone}"><svg th:replace="~{fragments/layout :: icon(${release.observation.icon})}"></svg>
+            <span class="o-label" th:text="|Observation: ${release.observation.label}|">Observation</span><span class="o-detail" th:text="${release.observation.detail}">detail</span></li>
+          <li th:if="${release.rollback != null and release.rollback.tone == 'neutral'}" data-tone="neutral"><svg th:replace="~{fragments/layout :: icon(${release.rollback.icon})}"></svg>
+            <span class="o-label" th:text="${release.rollback.label}">Rollback</span><span class="o-detail" th:text="${release.rollback.detail}">detail</span></li>
+        </ul>
+        <dl class="facts release-facts" th:if="${release.backup != null or release.deployed != null}">
+          <div th:if="${release.backup != null}"><dt>Backed up before deploying</dt><dd><span class="mono strong" th:text="${release.backup.revision}">src-…</span>
+            <span class="subtle mono" th:text="|jar sha256 ${#strings.substring(release.backup.jarSha256, 0, 12)}…|">jar</span></dd></div>
+          <div th:if="${release.deployed != null}"><dt th:text="${release.deployedLabel}">Deployed</dt><dd><span class="mono strong" th:text="${release.deployed.revision}">src-…</span>
+            <span class="subtle" th:text="|built from patch ${release.deployed.patchId} on ${release.deployed.baseRevision} in validation run #${release.deployed.validationRunId}; jar sha256 ${#strings.substring(release.deployed.jarSha256, 0, 12)}…|">link</span></dd></div>
+          <div th:if="${release.window != null}"><dt>Observation period</dt><dd>
+            <span th:text="|From ${@display.when(release.window.startedAt)} (${release.window.reason}); ${@display.duration(observationPeriod)} long, so it ends ${@display.when(release.observationEnds)} at the earliest|">window</span>
+            <span class="subtle" th:if="${release.windows.size() > 1}" th:text="|Started ${release.windows.size()} times: a CORAL restart starts the period again (D-02).|"></span></dd></div>
+        </dl>
+        <ol class="timeline" role="list" th:unless="${release.events.isEmpty()}" aria-label="Deployment records">
+          <li th:each="e : ${release.events}"><time th:datetime="${@display.iso(e.occurredAt)}" th:text="${@display.time(e.occurredAt)}">00:00:00</time>
+            <div class="t-body"><span class="t-move" th:with="ev=${@display.event(e.kind)}" th:attr="data-tone=${ev.tone}"><th:block th:text="${ev.label}">Event</th:block> <span class="mono" th:if="${e.version != null}" th:text="${e.version}">src-…</span><span th:replace="~{fragments/layout :: systemTag}"></span></span>
+              <span class="t-note" th:if="${e.detail != null}" th:text="${e.detail}">detail</span></div></li>
+        </ol>
+        <details class="disclose" th:unless="${release.emails.isEmpty()}">
+          <summary><svg class="icon chev" aria-hidden="true"><use href="/icons/sprite.svg#i-chevron-down"></use></svg><th:block th:text="|Alert emails (${release.emails.size()})|">emails</th:block></summary>
+          <ul class="checks" role="list">
+            <li th:each="m : ${release.emails}" th:attr="data-result=${m.state.name() == 'FAILED'} ? 'fail' : 'pass'"><svg th:replace="~{fragments/layout :: icon(${m.state.name() == 'FAILED'} ? 'x-circle' : 'check-circle')}"></svg>
+              <span class="c-label" th:text="${m.subject}">subject</span><span class="c-meta" th:text="|${m.state} to ${m.recipient}${m.sentAt != null ? ' · ' + @display.when(m.sentAt) : ''}|">state</span></li>
+          </ul>
+        </details>
       </section>
 
       <section class="card" id="evidence" aria-labelledby="evid-title">
         <div class="card-head"><h2 id="evid-title">Evidence</h2>
-          <span class="subtle" th:if="${firstEvidence != null}" th:text="|${evidenceTotal} log ${evidenceTotal == 1 ? 'entry' : 'entries'} · first ${@display.time(firstEvidence.loggedAt)} · last ${@display.time(lastEvidence.loggedAt)}|">entries</span></div>
+          <span class="subtle" th:if="${firstEvidence != null}" th:text="|${evidenceTotal} log ${evidenceTotal == 1 ? 'entry' : 'entries'} · first ${@display.when(firstEvidence.loggedAt)} · last ${@display.when(lastEvidence.loggedAt)}|">entries</span></div>
         <p class="subtle" th:if="${firstEvidence == null}">No log evidence is attached to this cycle.</p>
         <p class="detected-in" th:if="${detectionLatency != null}"><svg th:replace="~{fragments/layout :: icon('clock')}"></svg>
           <span>Detected <strong th:text="${@display.seconds(detectionLatency)}">0.5 s</strong> after the first log entry <span class="subtle" th:text="|(NFR-02 limit: one health-check interval, ${@display.duration(healthCheckInterval)})|">limit</span></span></p>
@@ -87,7 +247,7 @@
         </ul>
         <th:block th:if="${trace != null}">
           <div class="code-toolbar"><span class="subtle">Stack trace, first occurrence · bank frames in bold</span>
-            <button type="button" class="btn btn-secondary btn-sm toggle" aria-pressed="true" data-wrap="trace-1"><svg th:replace="~{fragments/layout :: iconSm('wrap')}"></svg>Wrap lines</button></div>
+            <button type="button" class="btn btn-secondary btn-sm toggle" aria-pressed="true" data-wrap="trace-1" hidden><svg th:replace="~{fragments/layout :: iconSm('wrap')}"></svg>Wrap lines</button></div>
           <div class="code-block trace" id="trace-1" role="region" aria-label="Stack trace" tabindex="0"><code><span th:each="f : ${trace}" th:class="|frame ${f.kind}|" th:text="${f.text}">frame</span></code></div>
           <details class="disclose">
             <summary><svg class="icon chev" aria-hidden="true"><use href="/icons/sprite.svg#i-chevron-down"></use></svg><th:block th:text="|Show the full stack trace (${fullTrace.size()} lines)|">Show</th:block></summary>
@@ -96,108 +256,21 @@
         </th:block>
       </section>
 
-      <section class="review" aria-label="Validation and decision">
-        <div class="card review-card">
-          <div class="validation">
-            <h2>Risk and tests</h2>
-            <div class="risk-reason" th:if="${release.riskReason != null}">
-              <span th:replace="~{fragments/layout :: riskChip(${cycle.riskLevel})}"></span>
-              <p th:text="${release.riskReason}">High: changed class TransferService matches the money rule</p>
-              <p class="subtle" th:if="${patch != null}" th:text="|Classified from the files the validator saw change in patch ${patch.id} (attempt ${patch.attemptNo}); the diff is under Proposed change.|">from the diff</p>
-            </div>
-            <div class="test-results" th:if="${release.patchRun != null}">
-              <p><strong th:text="${release.patchRun.passed} ? 'Tests passed' : 'Tests failed'">Tests passed</strong> ·
-                <span th:text="|regression suite ${release.patchRun.regression}; ${release.patchRun.catalogTest}|">results</span></p>
-              <details class="disclose" th:unless="${release.expectedTests.isEmpty()}">
-                <summary><svg class="icon chev" aria-hidden="true"><use href="/icons/sprite.svg#i-chevron-down"></use></svg><th:block th:text="|The ${release.expectedTests.size()} regression tests from the baseline, each required to run and pass|">expected tests</th:block></summary>
-                <ul class="mono test-list"><li th:each="t : ${release.expectedTests}" th:text="${t}">bank.admin.X#test</li></ul>
-              </details>
-            </div>
-            <p class="subtle" th:if="${runs.isEmpty() and patchEvents.isEmpty()}">No validation results yet.</p>
-            <ul class="checks" role="list" th:unless="${runs.isEmpty()}" aria-label="Validator runs">
-              <li th:each="row : ${runs}" th:attr="data-result=${row.run.passed} ? 'pass' : 'fail'">
-                <svg th:replace="~{fragments/layout :: icon(${row.run.passed} ? 'check-circle' : 'x-circle')}"></svg>
-                <span class="c-label" th:text="|${row.label}: ${row.run.passed ? 'passed' : 'failed'}|">Baseline: passed</span>
-                <span class="c-meta" th:text="|${row.run.summary} · ${row.run.revision} · ${@display.time(row.run.finishedAt)}|">summary</span></li>
-            </ul>
-            <ul class="checks" role="list" th:unless="${patchEvents.isEmpty()}">
-              <li th:each="e : ${patchEvents}" th:with="bad=${e.kind.contains('FAILED') or e.kind.contains('REJECT')}" th:attr="data-result=${bad} ? 'fail' : 'pass'"><svg th:replace="~{fragments/layout :: icon(${bad} ? 'x-circle' : 'check-circle')}"></svg>
-                <span class="c-label" th:text="${e.kind}">KIND</span><span class="c-meta" th:text="|${e.detail} · ${@display.time(e.occurredAt)}|">detail</span></li>
-            </ul>
-          </div>
-          <div class="decision" id="decision" tabindex="-1" aria-labelledby="decision-title">
-            <h2 id="decision-title">Decision</h2>
-            <th:block th:if="${awaiting}">
-              <p><strong>Approval required.</strong> <th:block th:text="|${@display.risk(cycle.riskLevel).label()} patches are never deployed automatically.|"></th:block></p>
-              <p class="decision-effect" th:text="${deploymentState.paused} ? 'Deployment is paused, so an approved patch waits in the queue until someone resumes deployment.' : 'Approving queues the patch; it deploys when no other deployment is running.'">effect</p>
-              <p class="subtle" th:text="|Your decision applies to patch ${patch.id} (attempt ${patch.attemptNo}) as shown on this page.|">bound to patch</p>
-              <form method="post" th:action="@{/cycles/{id}/approve(id=${cycle.id})}">
-                <input type="hidden" name="patchId" th:value="${patch.id}">
-                <button class="btn btn-primary btn-block" type="submit"><svg th:replace="~{fragments/layout :: icon('check-circle')}"></svg>Approve</button>
-              </form>
-              <details class="reject" id="reject" th:attr="open=${reason != null} ? 'open'">
-                <summary><svg th:replace="~{fragments/layout :: icon('x-circle')}"></svg>Reject with a reason</summary>
-                <form class="reject-form" method="post" th:action="@{/cycles/{id}/reject(id=${cycle.id})}">
-                  <input type="hidden" name="patchId" th:value="${patch.id}">
-                  <label class="label" for="reason">Why are you rejecting this patch? <span class="muted">(required)</span></label>
-                  <div class="quick-reasons" role="group" aria-label="Insert a common reason">
-                    <button type="button" class="chip-btn" data-reason="The patch changes behaviour beyond the fault.">Changes more than the fault</button>
-                    <button type="button" class="chip-btn" data-reason="This needs a manual fix by the team.">Needs a manual fix</button>
-                  </div>
-                  <textarea class="input" id="reason" name="reason" maxlength="500" required aria-describedby="reason-hint" th:text="${reason}"></textarea>
-                  <p class="hint" id="reason-hint">Saved with your username in the cycle history. Rejecting marks the cycle Unresolved.</p>
-                  <button class="btn btn-danger btn-block" type="submit">Reject patch</button>
-                </form>
-              </details>
-              <p class="signed-as"><svg th:replace="~{fragments/layout :: iconSm('user')}"></svg>Recorded as <strong th:text="${currentUser}">operator</strong></p>
-            </th:block>
-            <div class="record" th:if="${review != null}" th:attr="data-tone=${review.decision.name() == 'APPROVED'} ? 'success' : 'danger'" role="status">
-              <p class="who"><th:block th:text="${review.decision.name() == 'APPROVED'} ? 'Approved by ' : 'Rejected by '"></th:block><th:block th:text="${review.reviewedBy}">operator</th:block></p>
-              <p class="subtle"><time th:datetime="${@display.iso(review.reviewedAt)}" th:text="|${@display.dateTime(review.reviewedAt)} ${@display.zone()}|">time</time></p>
-              <blockquote th:if="${review.reason != null}" th:text="${review.reason}">reason</blockquote>
-            </div>
-            <p class="subtle" th:if="${!awaiting and review == null}">No decision is needed at this stage.</p>
-          </div>
-        </div>
-      </section>
-
-      <section class="card" id="release" aria-labelledby="release-title">
-        <div class="card-head"><h2 id="release-title">Release</h2>
-          <span class="subtle" th:if="${running != null}">The bank runs <span class="mono" th:text="${running.version}">src-…</span> now</span>
-          <span class="subtle" th:if="${running == null}">The bank's /version does not answer right now</span></div>
-        <p class="subtle" th:if="${release.events.isEmpty() and release.deployed == null}" th:text="${queuePosition > 0} ? |Queued #${queuePosition}: it deploys when it reaches the front of the queue and deployment is not paused.| : 'Nothing has been deployed for this cycle.'">Nothing deployed</p>
-        <dl class="facts" th:if="${release.backup != null or release.deployed != null}">
-          <div th:if="${release.backup != null}"><dt>Before (saved for rollback)</dt><dd><span class="mono" th:text="${release.backup.revision}">src-…</span>
-            <span class="subtle mono" th:text="|jar sha256 ${#strings.substring(release.backup.jarSha256, 0, 12)}…|">jar</span></dd></div>
-          <div th:if="${release.deployed != null}"><dt>Deployed release</dt><dd><span class="mono" th:text="${release.deployed.revision}">src-…</span>
-            <span class="subtle" th:text="|built from patch ${release.deployed.patchId} on ${release.deployed.baseRevision} in validation run #${release.deployed.validationRunId}; jar sha256 ${#strings.substring(release.deployed.jarSha256, 0, 12)}…|">link</span></dd></div>
-          <div th:if="${release.window != null}"><dt>Observation</dt><dd>
-            <span th:text="|Started ${@display.time(release.window.startedAt)} (${release.window.reason}); the ${@display.duration(observationPeriod)} period ends ${@display.time(release.observationEnds)} at the earliest|">window</span></dd></div>
-        </dl>
-        <ol class="timeline" role="list" th:unless="${release.events.isEmpty()}" aria-label="Deployment records">
-          <li th:each="e : ${release.events}"><time th:datetime="${@display.iso(e.occurredAt)}" th:text="${@display.time(e.occurredAt)}">00:00:00</time>
-            <div class="t-body"><span class="t-move"><th:block th:text="${e.kind}">KIND</th:block> <span class="mono" th:if="${e.version != null}" th:text="${e.version}">src-…</span></span>
-              <span class="t-note" th:if="${e.detail != null}" th:text="${e.detail}">detail</span></div></li>
-        </ol>
-        <details class="disclose" th:unless="${release.emails.isEmpty()}">
-          <summary><svg class="icon chev" aria-hidden="true"><use href="/icons/sprite.svg#i-chevron-down"></use></svg><th:block th:text="|Alert emails (${release.emails.size()})|">emails</th:block></summary>
-          <ul class="checks" role="list">
-            <li th:each="m : ${release.emails}" th:attr="data-result=${m.state.name() == 'FAILED'} ? 'fail' : 'pass'"><svg th:replace="~{fragments/layout :: icon(${m.state.name() == 'FAILED'} ? 'x-circle' : 'check-circle')}"></svg>
-              <span class="c-label" th:text="${m.subject}">subject</span><span class="c-meta" th:text="|${m.state} to ${m.recipient}${m.sentAt != null ? ' · ' + @display.time(m.sentAt) : ''}|">state</span></li>
-          </ul>
-        </details>
-      </section>
-
       <section class="card" id="history" aria-labelledby="hist-title">
         <div class="card-head"><h2 id="hist-title">Status history</h2><span class="subtle" th:text="|Newest first · times in ${@display.zone()}|">Newest first</span></div>
         <ol class="timeline" role="list">
           <li th:each="h : ${history}"><time th:datetime="${@display.iso(h.changedAt)}" th:text="${@display.time(h.changedAt)}">00:00:00</time>
             <div class="t-body"><span class="t-move"><th:block th:text="${h.fromStatus == null} ? |Opened as ${@display.label(h.toStatus)}| : |${@display.label(h.fromStatus)} → ${@display.label(h.toStatus)}|">move</th:block>
-              <span class="tag" th:if="${h.changedBy == 'system'}">System</span>
-              <span class="tag tag-human" th:unless="${h.changedBy == 'system'}"><svg th:replace="~{fragments/layout :: icon('user')}"></svg><th:block th:text="${h.changedBy}">user</th:block></span></span>
+              <span th:replace="~{fragments/layout :: actorTag(${h.changedBy})}"></span></span>
               <span class="t-note" th:if="${h.note != null}" th:text="${h.note}">note</span></div></li>
         </ol>
       </section>
+    </div>
+    <!-- Stale review: fixed at the foot of the screen, outside the rail so nothing paints over it (filled in by coral.js) -->
+    <div class="banner stale-toast" data-tone="warning" data-live-notice="changed-inline" role="alert" th:if="${awaiting}" hidden>
+      <svg th:replace="~{fragments/layout :: icon('alert-circle')}"></svg>
+      <div class="banner-body"><strong>This review is out of date</strong><span data-live-text="changed-inline-body">The cycle changed since you opened it.</span></div>
+      <div class="banner-actions"><button type="button" class="btn btn-secondary btn-sm" data-live-reload><svg th:replace="~{fragments/layout :: iconSm('refresh')}"></svg>Reload</button></div>
     </div>
     <a class="jump-pill glass" href="#decision" id="jump-pill" th:if="${awaiting}"><svg th:replace="~{fragments/layout :: icon('alert-circle')}"></svg>Decision required<svg th:replace="~{fragments/layout :: iconSm('arrow-down')}"></svg></a>
   </div>

@@ -18,7 +18,7 @@
 
 <svg th:fragment="iconSm(name)" class="icon icon-sm" aria-hidden="true"><use th:href="|/icons/sprite.svg#i-${name}|"></use></svg>
 
-<svg th:fragment="logo" class="logo" viewBox="0 0 147.7 36.5" role="img" aria-label="CORAL"><use href="/icons/sprite.svg#coral-logo"></use></svg>
+<svg th:fragment="logo" class="logo" viewBox="0 0 147.7 36.5" role="img" aria-label="CORAL"><title>CORAL</title><use href="/icons/sprite.svg#coral-logo"></use></svg>
 
 <fieldset th:fragment="themeSwitch(name, extraClass)" th:class="|theme-switch ${extraClass}|">
   <legend class="sr-only">Colour theme</legend>
@@ -29,13 +29,13 @@
 
 <header th:fragment="header(active)" class="app-header">
   <div class="nav-bar glass">
-    <a class="brand" href="/" aria-label="CORAL home">
+    <a class="brand" href="/" aria-label="CORAL, Overview">
       <svg class="logo" viewBox="0 0 147.7 36.5" aria-hidden="true"><use href="/icons/sprite.svg#coral-logo"></use></svg>
       <svg class="logo-mark" viewBox="0 0 36.5 36.5" aria-hidden="true"><use href="/icons/sprite.svg#coral-mark"></use></svg>
     </a>
     <nav class="tabs" aria-label="Main">
       <a class="tab" href="/" th:attr="aria-current=${active == 'overview'} ? 'page'"><svg th:replace="~{fragments/layout :: icon('overview')}"></svg>Overview</a>
-      <a class="tab" href="/cycles" th:attr="aria-current=${active == 'cycles'} ? 'page'"><svg th:replace="~{fragments/layout :: icon('repairs')}"></svg>Repair cycles<span class="count" th:if="${attentionCount > 0}"><th:block th:text="${attentionCount}">0</th:block><span class="sr-only"> need attention</span></span></a>
+      <a class="tab" href="/cycles" th:attr="aria-current=${active == 'cycles'} ? 'page'"><svg th:replace="~{fragments/layout :: icon('repairs')}"></svg>Repair cycles<span class="count" data-live="attention-count" th:hidden="${attentionCount == 0}"><span th:text="${attentionCount}">0</span><span class="sr-only"> need attention</span></span></a>
     </nav>
     <span class="nav-spacer"></span>
     <fieldset th:replace="~{fragments/layout :: themeSwitch('theme', 'seg')}"></fieldset>
@@ -49,23 +49,59 @@
   </div>
 </header>
 
-<div th:fragment="pauseBanner" class="banner pause-banner" data-tone="warning" role="status" th:if="${deploymentState != null and deploymentState.paused}">
+<!-- Shown on every page while deployment is paused (FR-18, D-07). The scope is spelled out: only new deployments wait. -->
+<div th:fragment="pauseBanner" class="banner pause-banner" data-tone="warning" role="status">
   <svg th:replace="~{fragments/layout :: icon('pause-circle')}"></svg>
   <div class="banner-body"><strong>Automatic deployment is paused</strong>
-    <span th:text="|Paused by ${deploymentState.changedBy} at ${@display.time(deploymentState.changedAt)}. CORAL is still detecting, diagnosing and validating; ready patches wait in the queue.|">Paused.</span></div>
+    <span><th:block th:text="|Paused by ${deploymentState.changedBy} · ${@display.when(deploymentState.changedAt)}.|" data-live="paused-by">Paused.</th:block>
+      Only new deployments wait. Monitoring continues: health checks, log collection, diagnosis, patching, validation and approvals keep running, and ready patches wait in the queue.</span></div>
   <div class="banner-actions">
-    <form method="post" th:action="@{/deployment/resume}"><button type="submit" class="btn btn-secondary btn-sm"><svg th:replace="~{fragments/layout :: iconSm('play-circle')}"></svg>Resume</button></form>
+    <form method="post" th:action="@{/deployment/resume}"><input type="hidden" name="returnTo" th:value="${currentPath}">
+      <button type="submit" class="btn btn-secondary btn-sm"><svg th:replace="~{fragments/layout :: iconSm('play-circle')}"></svg>Resume deployment</button></form>
   </div>
 </div>
 
+<!-- Live update notices (filled in by coral.js): out-of-date page, refresh failure, ended session. -->
+<div th:fragment="liveNotices" class="live-notices" aria-live="polite">
+  <div class="banner" data-tone="success" role="status" th:if="${deploymentNotice != null}"><svg th:replace="~{fragments/layout :: icon('check-circle')}"></svg>
+    <div class="banner-body"><strong th:text="${deploymentNotice}">Deployment resumed</strong></div></div>
+  <div class="banner" data-tone="warning" role="status" data-live-notice="changed" hidden>
+    <svg th:replace="~{fragments/layout :: icon('refresh')}"></svg>
+    <div class="banner-body"><strong data-live-text="changed-title">This page is out of date</strong><span data-live-text="changed-body">Something changed since the page was loaded.</span></div>
+    <div class="banner-actions"><button type="button" class="btn btn-secondary btn-sm" data-live-reload><svg th:replace="~{fragments/layout :: iconSm('refresh')}"></svg>Reload</button></div>
+  </div>
+  <div class="banner" data-tone="danger" role="alert" data-live-notice="unavailable" hidden>
+    <svg th:replace="~{fragments/layout :: icon('alert-circle')}"></svg>
+    <div class="banner-body"><strong>Live updates unavailable</strong><span data-live-text="unavailable-body">The last refresh failed. The page still shows the data it last received.</span></div>
+    <div class="banner-actions"><button type="button" class="btn btn-secondary btn-sm" data-live-retry>Try again</button></div>
+  </div>
+</div>
+
+<!-- "Updated hh:mm:ss": the server's time when the shown data was read. coral.js keeps it current. -->
+<p th:fragment="freshness" class="freshness" data-live="freshness"><svg th:replace="~{fragments/layout :: iconSm('refresh')}"></svg>
+  <span>Updated <time data-live="observed" th:datetime="${@display.iso(now)}" th:text="${@display.time(now)}">00:00:00</time>
+    <th:block th:text="${@display.zone()}">UTC</th:block></span><span class="live-state" data-live="live-state" th:text="|· refreshes every ${liveIntervalSeconds} s|">· refreshes every 10 s</span></p>
+
 <nav th:fragment="dock(active)" class="dock glass" aria-label="Main (mobile)">
   <a class="tab" href="/" th:attr="aria-current=${active == 'overview'} ? 'page'"><svg th:replace="~{fragments/layout :: icon('overview')}"></svg>Overview</a>
-  <a class="tab" href="/cycles" th:attr="aria-current=${active == 'cycles'} ? 'page'"><svg th:replace="~{fragments/layout :: icon('repairs')}"></svg>Repair cycles<span class="count" th:if="${attentionCount > 0}"><th:block th:text="${attentionCount}">0</th:block><span class="sr-only"> need attention</span></span></a>
+  <a class="tab" href="/cycles" th:attr="aria-current=${active == 'cycles'} ? 'page'"><svg th:replace="~{fragments/layout :: icon('repairs')}"></svg>Repair cycles<span class="count" data-live="attention-count" th:hidden="${attentionCount == 0}"><span th:text="${attentionCount}">0</span><span class="sr-only"> need attention</span></span></a>
 </nav>
 
 <span th:fragment="statusChip(status)" class="chip" th:with="c=${@display.status(status)}" th:attr="data-tone=${c.tone}"><svg class="icon" aria-hidden="true"><use th:href="|/icons/sprite.svg#i-${c.icon}|"></use></svg><span class="sr-only">Status: </span><th:block th:text="${c.label}">Status</th:block></span>
 
 <span th:fragment="riskChip(risk)" th:if="${risk != null}" class="chip risk" th:with="c=${@display.risk(risk)},bars=${@display.riskBars(risk)}" th:attr="data-tone=${c.tone},data-level=${bars}"><svg class="meter" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="10" width="3.6" height="5" rx="1"/><rect x="6.2" y="6" width="3.6" height="9" rx="1"/><rect x="11.4" y="2" width="3.6" height="13" rx="1"/></svg><th:block th:text="${c.label}">Risk</th:block></span>
+
+<span th:fragment="queueChip(n)" class="chip chip-queue" data-tone="neutral"><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#i-clock"></use></svg>Queued #<th:block th:text="${n}">1</th:block><span class="sr-only"> in the deployment queue</span></span>
+
+<span th:fragment="unverifiedChip" class="chip flag-danger" data-tone="danger"><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#i-alert-circle"></use></svg>Rollback not verified</span>
+
+<!-- Who did it (docs/design.md §1.5): Gemini (dashed), a scripted test patch (dashed), the system, or an operator. -->
+<!-- Long names such as ReportService.topCustomers() wrap after a dot instead of mid-word; each part stays escaped -->
+<th:block th:fragment="breakable(text)"><th:block th:each="part, s : ${@display.breakParts(text)}"><wbr th:unless="${s.first}"><th:block th:text="${part}">part</th:block></th:block></th:block>
+
+<span th:fragment="systemTag" class="tag">System</span>
+<span th:fragment="operatorTag(name)" class="tag tag-human"><svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#i-user"></use></svg><span class="sr-only">Operator </span><th:block th:text="${name}">operator</th:block></span>
+<span th:fragment="actorTag(name)" th:replace="${name == 'system'} ? ~{fragments/layout :: systemTag} : ~{fragments/layout :: operatorTag(${name})}"></span>
 
 <div th:fragment="backdrop" class="backdrop" aria-hidden="true">
   <svg viewBox="0 0 560 220"><path class="motif-thin" d="M140 160h70a14 14 0 0 0 14-14V96a14 14 0 0 1 14-14h40V22"/><circle class="motif-node-gray" cx="278" cy="20" r="4"/>

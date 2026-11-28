@@ -111,6 +111,17 @@ public class RepairCycleRepository {
     }
 
     /** Is another cycle being deployed, observed or rolled back (FR-17)? */
+    /**
+     * Changes whenever a cycle opens or changes status, a decision is recorded or the queue moves, so a page can tell
+     * that what it shows is out of date without comparing every row.
+     */
+    public String activityToken() {
+        return jdbc.sql("""
+                SELECT (SELECT coalesce(max(id), 0) FROM status_change) || '-' || (SELECT coalesce(max(id), 0) FROM patch_review)
+                       || '-' || (SELECT coalesce(max(id), 0) FROM work_item) || '-' || (SELECT coalesce(max(id), 0) FROM deployment_event)""")
+                .query(String.class).single();
+    }
+
     public boolean deploymentInProgress() {
         return jdbc.sql("SELECT count(*) FROM repair_cycle WHERE status IN ('DEPLOYING','OBSERVING')")
                 .query(Long.class).single() > 0;

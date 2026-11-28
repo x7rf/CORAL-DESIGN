@@ -59,6 +59,15 @@ public class Patches {
                 .optional();
     }
 
+    /** Every attempt for a cycle, oldest first. */
+    public List<Patch> forCycle(long cycleId) {
+        return jdbc.sql("SELECT * FROM patch WHERE cycle_id = ? ORDER BY attempt_no").param(cycleId)
+                .query((rs, n) -> new Patch(rs.getLong("id"), rs.getLong("cycle_id"), rs.getInt("attempt_no"),
+                        rs.getString("base_version"), List.of(rs.getString("changed_files").split("\n")),
+                        rs.getString("diff"), rs.getString("summary"), Db.instant(rs, "created_at")))
+                .list();
+    }
+
     public List<PatchEvent> eventsFor(long patchId) {
         return jdbc.sql("SELECT * FROM patch_event WHERE patch_id = ? ORDER BY id").param(patchId)
                 .query((rs, n) -> new PatchEvent(rs.getLong("id"), rs.getLong("patch_id"), rs.getString("kind"),

@@ -53,6 +53,13 @@ public class HealthObservations {
                 .list().stream().filter(o -> o.checkedAt().isAfter(since)).toList();
     }
 
+    /** The latest {@code limit} checks, newest first. */
+    public List<Observation> recent(int limit) {
+        return jdbc.sql("SELECT checked_at, ok, detail FROM health_check ORDER BY id DESC LIMIT ?").param(limit)
+                .query((rs, n) -> new Observation(Db.instant(rs, "checked_at"), rs.getInt("ok") == 1, rs.getString("detail")))
+                .list();
+    }
+
     public Optional<Observation> latest() {
         return jdbc.sql("SELECT checked_at, ok, detail FROM health_check ORDER BY id DESC LIMIT 1")
                 .query((rs, n) -> new Observation(Db.instant(rs, "checked_at"), rs.getInt("ok") == 1, rs.getString("detail")))

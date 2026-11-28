@@ -4,14 +4,16 @@
 <body>
 <a class="skip-link" href="#main">Skip to main content</a>
 <div th:replace="~{fragments/layout :: backdrop}"></div>
-<div class="app" th:attr="data-paused=${deploymentState.paused} ? 'true'">
+<div class="app" th:attr="data-paused=${deploymentState.paused} ? 'true'" data-live-url="/status" th:data-live-interval="${liveIntervalSeconds}" th:data-activity="${activity}">
   <header th:replace="~{fragments/layout :: header('cycles')}"></header>
   <main id="main" tabindex="-1">
   <div class="page">
     <div th:replace="~{fragments/layout :: pauseBanner}"></div>
+    <div th:replace="~{fragments/layout :: liveNotices}"></div>
     <div class="page-head">
       <p class="eyebrow">Repair cycles</p>
-      <h1>All repair cycles</h1>
+      <h1 th:text="${pageTitle}">All repair cycles</h1>
+      <p th:replace="~{fragments/layout :: freshness}"></p>
     </div>
 
     <nav class="filters" aria-label="Filter cycles" th:if="${total > 0}">
@@ -34,17 +36,17 @@
 
     <div class="table-wrap" th:unless="${cycles.isEmpty()}">
       <table class="cycles">
-        <caption th:text="|${cycles.size()} cycles · newest update first · select a cycle to open its history|">cycles</caption>
-        <thead><tr><th scope="col">Cycle</th><th scope="col">Problem type</th><th scope="col">Risk</th><th scope="col">Status</th><th scope="col">Last update</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
+        <caption th:text="|${cycles.size()} ${cycles.size() == 1 ? 'cycle' : 'cycles'} · newest update first · select a cycle to open its history|">cycles</caption>
+        <thead><tr><th scope="col">Cycle</th><th scope="col">Problem type</th><th scope="col">Risk</th><th scope="col">Status</th><th scope="col">Queue</th><th scope="col">Last update</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
         <tbody>
-          <tr th:each="c : ${cycles}">
-            <td class="c-main"><a class="row-link" th:href="@{/cycles/{id}(id=${c.id})}"><span class="c-id" th:text="|#${c.id}|">#1</span><span class="c-title" th:text="${c.title}">title</span></a></td>
-            <td class="c-type"><span class="ptype" th:text="${c.problemType}">TYPE</span></td>
+          <tr th:each="c : ${cycles}" th:attr="data-unverified=${unverified.contains(c.id)} ? 'true'">
+            <td class="c-main"><a class="row-link" th:href="${filter == 'all'} ? @{/cycles/{id}(id=${c.id})} : @{/cycles/{id}(id=${c.id},from=${filter})}"><span class="c-id" th:text="|#${c.id}|">#1</span><span class="c-title"><th:block th:replace="~{fragments/layout :: breakable(${c.title})}">title</th:block></span></a>
+              <span class="c-note" th:if="${unverified.contains(c.id)}"><span th:replace="~{fragments/layout :: unverifiedChip}"></span></span></td>
+            <td class="c-type"><span class="sr-only">Problem type: </span><span class="ptype" th:text="${c.problemType}">TYPE</span></td>
             <td class="c-risk"><span th:replace="~{fragments/layout :: riskChip(${c.riskLevel})}"></span><span class="subtle" th:if="${c.riskLevel == null}">Not classified<span class="sr-only"> yet</span></span></td>
-            <td class="c-status"><span th:replace="~{fragments/layout :: statusChip(${c.status})}"></span>
-              <span class="chip" th:if="${queued.containsKey(c.id)}"><svg th:replace="~{fragments/layout :: iconSm('clock')}"></svg>Queued #<th:block th:text="${queued.get(c.id)}">1</th:block></span>
-              <span class="chip flag-danger" data-tone="danger" th:if="${unverified.contains(c.id)}"><svg th:replace="~{fragments/layout :: iconSm('alert-circle')}"></svg>Rollback not verified</span></td>
-            <td class="c-when"><span class="sr-only">Last update </span><time th:datetime="${@display.iso(c.updatedAt)}" th:text="${@display.time(c.updatedAt)}">00:00:00</time></td>
+            <td class="c-status"><span th:replace="~{fragments/layout :: statusChip(${c.status})}"></span></td>
+            <td class="c-queue"><th:block th:if="${queued.containsKey(c.id)}"><span th:replace="~{fragments/layout :: queueChip(${queued.get(c.id)})}"></span></th:block><span class="subtle" th:unless="${queued.containsKey(c.id)}"><span aria-hidden="true">—</span><span class="sr-only">Not queued</span></span></td>
+            <td class="c-when"><span class="sr-only">Last update </span><time th:datetime="${@display.iso(c.updatedAt)}" th:text="${@display.when(c.updatedAt)}">00:00:00</time></td>
             <td class="c-go"><svg th:replace="~{fragments/layout :: icon('chevron-right')}"></svg></td>
           </tr>
         </tbody>

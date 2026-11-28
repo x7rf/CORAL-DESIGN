@@ -78,7 +78,7 @@ class CycleWebTest {
     void listAndHistoryShowTheCycle() throws Exception {
         RepairCycle cycle = awaitingApproval();
         mvc.perform(get("/cycles").with(user(USER))).andExpect(status().isOk())
-                .andExpect(content().string(containsString("TransferService.fee() throws ArithmeticException")))
+                .andExpect(content().string(containsString("TransferService.<wbr>fee() throws ArithmeticException")))
                 .andExpect(content().string(containsString("TRANSFER_FEE_DIVISION")))
                 .andExpect(content().string(containsString("Awaiting approval")))
                 .andExpect(content().string(containsString("High risk")))
@@ -156,7 +156,7 @@ class CycleWebTest {
         var result = ingestor.ingest("bank.log", "web-test:" + tag, entry, new EvidenceRepository.Cursor("web-" + tag, "f", 1));
 
         mvc.perform(get("/cycles/" + result.cycleId()).with(user(USER))).andExpect(status().isOk())
-                .andExpect(content().string(containsString("ReportService.topCustomers() throws IndexOutOfBoundsException")))
+                .andExpect(content().string(containsString("ReportService.<wbr>topCustomers() throws IndexOutOfBoundsException")))
                 .andExpect(content().string(containsString("unmatched error")))
                 .andExpect(content().string(containsString("1 log entry")))
                 .andExpect(content().string(containsString(exception)))
@@ -187,7 +187,7 @@ class CycleWebTest {
                 .andExpect(content().string(containsString("December asks for month 13.")))
                 .andExpect(content().string(containsString("at bank.admin.StatementService.periodEnd(StatementService.java:51)")))
                 .andExpect(content().string(containsString("Written by Gemini (gemini-test)")))
-                .andExpect(content().string(containsString("Checked against revision <span class=\"mono\">src-0123456789ab</span>")))
+                .andExpect(content().string(containsString("Checked by CORAL against revision <span class=\"mono\">src-0123456789ab</span>")))
                 .andExpect(content().string(containsString("Baseline: passed")))
                 .andExpect(content().string(containsString("baseline summary " + tag)))
                 .andExpect(content().string(containsString("Attempt 1: failed")))

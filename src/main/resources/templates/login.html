@@ -12,7 +12,7 @@
       <p class="lede">Operator console for the CORAL self-healing system.</p>
     </div>
 
-    <div class="banner" data-tone="danger" role="alert" id="signin-error" th:if="${state == 'invalid'}">
+    <div class="banner" data-tone="danger" role="alert" id="signin-error" tabindex="-1" th:if="${state == 'invalid'}">
       <svg th:replace="~{fragments/layout :: icon('alert-circle')}"></svg>
       <div class="banner-body"><strong>Sign-in failed</strong><span>The username or password is incorrect. Check both and try again.</span></div>
     </div>
@@ -22,10 +22,10 @@
     </div>
     <div class="banner" data-tone="success" role="status" th:if="${state == 'signedout'}">
       <svg th:replace="~{fragments/layout :: icon('check-circle')}"></svg>
-      <div class="banner-body"><strong>You are signed out</strong><span>CORAL keeps running without you.</span></div>
+      <div class="banner-body"><strong>You are signed out</strong><span>Detection and repair keep running without you.</span></div>
     </div>
 
-    <form class="section-gap" method="post" th:action="@{/login}">
+    <form class="section-gap" method="post" th:action="@{/login}" data-busy-form>
       <div class="field">
         <label for="username">Username</label>
         <input class="input" id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false"
@@ -41,7 +41,7 @@
           <button type="button" class="btn btn-ghost btn-sm reveal" id="reveal" aria-pressed="false" aria-controls="password"><svg th:replace="~{fragments/layout :: iconSm('eye')}"></svg><span>Show</span></button>
         </div>
       </div>
-      <button class="btn btn-primary btn-block" type="submit">Sign in</button>
+      <button class="btn btn-primary btn-block" type="submit" data-busy-label="Signing in…">Sign in</button>
     </form>
     <p class="signin-foot">Only CORAL operators can sign in. Every approval is recorded with your username.</p>
   </div>

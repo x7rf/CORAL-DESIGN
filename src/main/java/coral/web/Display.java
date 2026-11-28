@@ -3,12 +3,12 @@ package coral.web;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
-import java.time.format.TextStyle;
 import java.util.Locale;
 
 import org.springframework.stereotype.Component;
 
 import coral.config.CoralProperties;
+import coral.deployment.DeploymentEvents;
 import coral.lifecycle.CycleStatus;
 import coral.lifecycle.RiskLevel;
 
@@ -23,11 +23,15 @@ public class Display {
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss");
     private static final DateTimeFormatter TIME_MILLIS = DateTimeFormatter.ofPattern("HH:mm:ss.SSS");
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm:ss", Locale.ENGLISH);
+    private static final DateTimeFormatter ZONE = DateTimeFormatter.ofPattern("zzz", Locale.ENGLISH);
+    private static final DateTimeFormatter SHORT_DATE_TIME = DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH);
 
     private final CoralProperties properties;
+    private final java.time.Clock clock;
 
-    public Display(CoralProperties properties) {
+    public Display(CoralProperties properties, java.time.Clock clock) {
         this.properties = properties;
+        this.clock = clock;
     }
 
     public Chip status(CycleStatus status) {
@@ -42,6 +46,20 @@ public class Display {
             case HEALED -> new Chip("Healed", "done", "check-circle");
             case UNRESOLVED -> new Chip("Unresolved", "danger", "x-circle");
             case ROLLED_BACK -> new Chip("Rolled back", "danger", "rollback");
+        };
+    }
+
+    /** A deployment record's kind in words, with a tone so the timeline reads without colour alone. */
+    public Chip event(DeploymentEvents.Kind kind) {
+        return switch (kind) {
+            case BACKUP_SAVED -> new Chip("Backed up the running release", "neutral", "check-circle");
+            case DEPLOY_STARTED -> new Chip("Deployment started", "info", "activity");
+            case DEPLOY_OK -> new Chip("Deployed: /version answered", "info", "check-circle");
+            case DEPLOY_FAILED -> new Chip("Deployment failed", "danger", "x-circle");
+            case HEALED -> new Chip("Healed", "done", "check-circle");
+            case ROLLBACK_STARTED -> new Chip("Rollback started", "warning", "rollback");
+            case ROLLBACK_VERIFIED -> new Chip("Rollback verified", "done", "check-circle");
+            case ROLLBACK_UNVERIFIED -> new Chip("Rollback not verified", "danger", "alert-circle");
         };
     }
 
@@ -76,6 +94,24 @@ public class Display {
         return String.format(Locale.ENGLISH, "%.2f s", d.toMillis() / 1000.0);
     }
 
+    /** Today's events show the time only; older ones show the date as well (docs/design.md §8.5). */
+    public String when(Instant instant) {
+        if (instant == null) return "";
+        java.time.ZonedDateTime at = instant.atZone(properties.displayTimeZone());
+        java.time.LocalDate today = java.time.LocalDate.now(clock.withZone(properties.displayTimeZone()));
+        return at.toLocalDate().equals(today) ? TIME.format(at) : SHORT_DATE_TIME.format(at);
+    }
+
+    /** "4 s ago", "3 min ago", "2 h ago", measured against {@code now}. */
+    public String ago(Instant instant, Instant now) {
+        if (instant == null || now == null) return "";
+        long s = Math.max(0, Duration.between(instant, now).toSeconds());
+        if (s < 90) return s + " s ago";
+        if (s < 90 * 60) return (s / 60) + " min ago";
+        if (s < 36 * 3600) return (s / 3600) + " h ago";
+        return (s / 86400) + " d ago";
+    }
+
     public String dateTime(Instant instant) {
         return instant == null ? "" : DATE_TIME.format(instant.atZone(properties.displayTimeZone()));
     }
@@ -84,8 +120,14 @@ public class Display {
         return instant == null ? "" : instant.toString();
     }
 
+    /** Text split after each dot; the layout's breakable fragment joins the parts with <wbr>, so names wrap between parts. */
+    public java.util.List<String> breakParts(String text) {
+        return text == null ? java.util.List.of() : java.util.List.of(text.split("(?<=\\.)"));
+    }
+
+    /** The zone's abbreviation now, such as UTC, GMT, BST or AST (the generic name can be an unclear "AT"). */
     public String zone() {
-        return properties.displayTimeZone().getDisplayName(TextStyle.SHORT, Locale.ENGLISH);
+        return ZONE.format(clock.instant().atZone(properties.displayTimeZone()));
     }
 
     public String duration(Duration d) {
