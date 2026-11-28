@@ -18,13 +18,14 @@ Each point ends with one of two labels:
 
 ## Decisions needed before implementation
 
-| ID | What we must decide |
-|---|---|
-| D-04 | How to report a rollback that cannot be verified, and whether CORAL may pause deployment on its own |
-| D-15 | Who owns the Gemini API key and which model to use |
-| D-17 | Final demo values for the four settings, after timing the demo laptop |
-| D-19 | The technology stack |
-| D-20 | Who takes each role, and the submission deadline from the department |
+| ID | What we must decide | Status at the release check (Prompt 10, 28 Nov 2026) |
+|---|---|---|
+| D-04 | How to report a rollback that cannot be verified, and whether CORAL may pause deployment on its own | **Open.** Built provisionally: Rolled Back with a "Rollback not verified" flag, deployment paused by `system`, an ACTION NEEDED email (checked in S7b, cycles #8 and #16 of the evaluation) |
+| D-15 | Who owns the Gemini API key and which model to use | **Partly decided.** The team's `.env` names `gemini-3.8-flash` and the key is set on the team's Mac; the account owner and free-tier billing (CON-06) are to be confirmed |
+| D-17 | Final demo values for the four settings, after timing the demo laptop | **Open.** Running with 10 s, 3, 5 min, 2 min; no laptop timing yet |
+| D-19 | The technology stack | **Decided:** Java is a team requirement (AGENTS.md); built with Java 21, Spring Boot, SQLite, Thymeleaf; the bank uses PostgreSQL, not H2 |
+| D-20 | Who takes each role, and the submission deadline from the department | **Open.** No owners named and no date or submission format received |
+| D-22 | How long saved release jars are kept | **Open** (added in Prompt 10). Nothing is deleted today, which keeps every release a rollback or queued patch may need |
 
 ---
 
@@ -561,6 +562,8 @@ Each point ends with one of two labels:
 
 **Label:** Needs team decision.
 
+**Update (Prompt 10).** The team made Java a requirement for CORAL's backend (AGENTS.md, README), and CORAL is built as proposed, except that the bank runs on PostgreSQL 16 (Prompt 04) and Gemini is called through the Google Gen AI Java SDK. Treat the stack as decided.
+
 ### D-20 · Team roles and the deadline
 
 **Source.** CON-04 and CON-05 (p.5).
@@ -602,3 +605,21 @@ Each member reviews another member's pull requests, so all three can explain the
 - [`scripts/baseline-check.sh`](../scripts/baseline-check.sh) still runs the same check on the host with a throwaway container.
 
 **Label:** Team assumption (built in Prompt 05). R2 may still object at the next meeting.
+
+### D-22 · How long saved release jars are kept
+
+**Source**
+- FR-16 and FR-20 (p.2): the saved version must be restorable.
+- CON-02 (p.5): one 8 GB laptop, so disk and memory are limited.
+
+**Gap**
+- CORAL keeps every backup jar and every validated jar as `data/work/releases/<jar sha256>.jar` (about 29 MB each) and the matching source in `data/work/revisions/`. Nothing removes them, so the `coral-data` volume grows with every cycle that reaches validation.
+
+**Proposal**
+- Keep, always: the jar of the release the bank runs now; the validated jar of every queued or approved patch; and the backup of every cycle that is not final (a rollback may need it).
+- Of the rest, keep the newest 20 jars, and delete older ones only with a command an operator runs (`scripts/prune-releases`, not built), never automatically.
+- Record each deletion in the audit log.
+
+**Status (Prompt 10).** Not decided. CORAL deletes nothing, which satisfies the first rule. Measured growth: 2 jars per deployed cycle and 1 per validated, undeployed candidate, about 29 MB each.
+
+**Label:** Needs team decision.

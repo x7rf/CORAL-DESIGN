@@ -2,7 +2,36 @@
 
 CORAL is an AI-powered self-healing system for a synthetic Banking System. It detects software faults, asks Google Gemini for a diagnosis and a patch, validates the patch in an isolated validator, and deploys it under operator control.
 
-It is a graduation project built by a team of three.
+It is a graduation project built by a team of three. **All data is synthetic** (CON-01): the bank's customers, accounts, transactions, faults and traffic are invented, and no real banking data is used anywhere.
+
+## Graduation release
+
+| Read | For |
+|---|---|
+| [Architecture](docs/architecture.md) | The components, the path of one fault, modules and isolation |
+| [Operator runbook](docs/runbook.md) | Running CORAL day to day: reviews, pause, rollback problems, recovery |
+| [Graduation walkthroughs](docs/graduation-walkthroughs.md) | Detection → review → Healed (cycle #1) and a verified rollback (cycle #2), observed on a clean clone |
+| [Evaluation](docs/evaluation.md) | The six metrics, how to reproduce them, and the recorded run |
+| [Requirements](docs/requirements.md), [decisions](docs/decisions.md), [traceability](docs/traceability.md) | What CORAL must do, the open team decisions, and the evidence for each of the 42 requirements |
+| [Design](docs/design.md), [teammate walkthrough](docs/teammate-walkthrough.md) | The operator interface and its usability check |
+
+**Clean start** (details under [Start CORAL](#start-coral) and [First sign-in](#first-sign-in)):
+
+```bash
+git clone https://github.com/x7rf/CORAL-DESIGN coral && cd coral
+cp .env.example .env          # fill in the private values; never commit .env
+docker compose up -d --build  # then open http://localhost:8080
+```
+
+**Tests**
+
+```bash
+./mvnw test                   # 145 unit, integration and web tests (2 Docker tests skip unless CORAL_DOCKER_TESTS=true)
+scripts/ui-tests.sh           # browser tests of the operator interface, on an isolated stack
+scenarios/run.py              # the evaluation scenarios, on an isolated stack (docs/evaluation.md)
+```
+
+**Release status (28 Nov 2026).** Every part of CORAL is built and checked with the reproducible scripted patches, from a clean clone. Still to do before submission: the live Gemini run (traceability check 36), the measurements on the team's 8 GB laptop, the teammate walkthrough, and the team's open decisions (D-04, D-15 billing, D-17, D-20 owners and deadline, D-22). See [traceability, Prompt 10](docs/traceability.md#prompt-10--28-nov-2026) for the verdict and the smallest action for each.
 
 **Team requirement: the backend is Java.**
 - Java 21, Spring Boot MVC, Spring Security, the Maven Wrapper, and SQLite through Spring JDBC.
@@ -22,7 +51,8 @@ It is a graduation project built by a team of three.
 
 | Prompt 07 | The operator interface: Cycle History opens with what failed, the proposed change, the test result and the action needed; Overview, Repair Cycles and Sign in in Light, Dark and System themes; live status that marks a stale review. |
 | Prompt 08 | The operator experience, verified: corrected approval wording (approval queues the patch for automatic deployment; a paused queue says the patch waits), a browser test suite ([`ui-tests/`](ui-tests/), `scripts/ui-tests.sh`), an accessibility scan of the four screens, `scripts/add-operator.sh`, and a [teammate walkthrough](docs/teammate-walkthrough.md). |
-| **Prompt 09** | **This build.** Repair reliability, evaluated: the S2 transfer-fee fault (High risk, money class) and S4 (a fault that cannot be reproduced), a scenario runner for S1 → S4 → S2 → S3 → S5 → S6 → S7 → S7b, and the six metrics from a recorded run: [`docs/evaluation.md`](docs/evaluation.md). All 16 scripted cycles ended as expected; the live Gemini run is still to do. |
+| Prompt 09 | Repair reliability, evaluated: the S2 transfer-fee fault (High risk, money class) and S4 (a fault that cannot be reproduced), a scenario runner for S1 → S4 → S2 → S3 → S5 → S6 → S7 → S7b, and the six metrics from a recorded run: [`docs/evaluation.md`](docs/evaluation.md). All 16 scripted cycles ended as expected; the live Gemini run is still to do. |
+| **Prompt 10** | **This build.** The graduation release: a clean-clone start, the architecture overview, the operator runbook, the evaluation guide and two observed walkthroughs, the open decisions recorded (D-22 added), a credential and real-data check, and a release verdict. |
 
 See [Review, deploy and roll back](#review-deploy-and-roll-back) for how a validated patch reaches the bank.
 
@@ -36,6 +66,8 @@ You need **Docker Desktop**, or another Docker Engine with Compose v2.24 or late
    ```bash
    docker compose up --build
    ```
+
+**Behind a proxy.** The image builds download Maven, the Java dependencies and the base images. On a network that only allows traffic through a TLS-inspecting proxy, the build stops at `./mvnw … dependency:go-offline` with `wget: Failed to fetch https://repo.maven.apache.org/…`. Then add the proxy and its CA certificate to the build stages with a local Compose override that you do not commit, and build with `docker compose -f compose.yaml -f <your override> up -d --build`. The release check needed this (traceability check 97); a laptop with ordinary internet access does not.
 
 **What starts**
 
