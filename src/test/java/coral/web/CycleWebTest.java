@@ -94,8 +94,15 @@ class CycleWebTest {
     @Test
     void approvingRecordsTheOperatorAndQueuesTheDeployment() throws Exception {
         RepairCycle cycle = awaitingApproval();
-        mvc.perform(post("/cycles/" + cycle.id() + "/approve").with(user(USER)).with(csrf()))
-                .andExpect(redirectedUrl("/cycles/" + cycle.id())).andExpect(flash().attributeExists("notice"));
+        String patch = String.valueOf(patches.latestFor(cycle.id()).orElseThrow().id());
+        mvc.perform(get("/cycles/" + cycle.id()).with(user(USER)))
+                .andExpect(content().string(containsString("name=\"patchId\" value=\"" + patch + "\"")))
+                .andExpect(content().string(containsString("Risk and tests")));
+        mvc.perform(post("/cycles/" + cycle.id() + "/approve").param("patchId", patch).with(user(USER)).with(csrf()))
+                .andExpect(redirectedUrl("/cycles/" + cycle.id()))
+                .andExpect(flash().attribute("notice", "Approved. The patch is queued for deployment."));
+        mvc.perform(post("/cycles/" + cycle.id() + "/approve").param("patchId", patch).with(user(USER)).with(csrf()))
+                .andExpect(flash().attribute("notice", "Already approved by " + USER + "; nothing changed."));
         mvc.perform(get("/cycles/" + cycle.id()).with(user(USER)))
                 .andExpect(content().string(containsString("Approved by " + USER)))
                 .andExpect(content().string(containsString("Queued #")));
@@ -105,12 +112,20 @@ class CycleWebTest {
     @Test
     void rejectingNeedsAReason() throws Exception {
         RepairCycle cycle = awaitingApproval();
-        mvc.perform(post("/cycles/" + cycle.id() + "/reject").param("reason", " ").with(user(USER)).with(csrf()))
+        String patch = String.valueOf(patches.latestFor(cycle.id()).orElseThrow().id());
+        mvc.perform(post("/cycles/" + cycle.id() + "/reject").param("patchId", patch).param("reason", " ").with(user(USER)).with(csrf()))
                 .andExpect(flash().attribute("decisionError", "A reason is required to reject a patch"));
+        mvc.perform(post("/cycles/" + cycle.id() + "/reject").param("patchId", "999999").param("reason", "Old page")
+                        .with(user(USER)).with(csrf()))
+                .andExpect(flash().attribute("decisionError", org.hamcrest.Matchers.containsString("The page showed an older patch")));
         assertThat(lifecycle.get(cycle.id()).status()).isEqualTo(CycleStatus.AWAITING_APPROVAL);
 
-        mvc.perform(post("/cycles/" + cycle.id() + "/reject").param("reason", "Needs a manual fix").with(user(USER)).with(csrf()))
+        mvc.perform(post("/cycles/" + cycle.id() + "/reject").param("patchId", patch).param("reason", "Needs a manual fix")
+                        .with(user(USER)).with(csrf()))
                 .andExpect(redirectedUrl("/cycles/" + cycle.id()));
+        mvc.perform(post("/cycles/" + cycle.id() + "/reject").param("patchId", patch).param("reason", "Needs a manual fix")
+                        .with(user(USER)).with(csrf()))
+                .andExpect(flash().attribute("notice", "Already rejected by " + USER + "; nothing changed."));
         assertThat(lifecycle.get(cycle.id()).status()).isEqualTo(CycleStatus.UNRESOLVED);
         mvc.perform(get("/cycles/" + cycle.id()).with(user(USER)))
                 .andExpect(content().string(containsString("Rejected by " + USER)))

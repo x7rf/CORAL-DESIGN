@@ -43,4 +43,18 @@ class TestReportsTest {
                 <testsuite><testcase classname="a" name="&x;"/></testsuite>""");
         assertThatThrownBy(() -> TestReports.read(dir)).isInstanceOf(StageFailure.class).hasMessageContaining("unreadable test report");
     }
+
+    @Test
+    void aReportWithFewerTestCasesThanItDeclaresIsUnreadable(@org.junit.jupiter.api.io.TempDir Path folder) throws Exception {
+        Files.writeString(folder.resolve("TEST-cut.xml"), "<testsuite name=\"bank.admin.X\" tests=\"3\"><testcase classname=\"bank.admin.X\" name=\"a\"/></testsuite>");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> TestReports.read(folder))
+                .isInstanceOf(coral.worker.StageFailure.class).hasMessageContaining("declares 3 tests but contains 1");
+    }
+
+    @Test
+    void anOversizedReportIsUnreadableRatherThanSkipped(@org.junit.jupiter.api.io.TempDir Path folder) throws Exception {
+        Files.writeString(folder.resolve("TEST-big.xml"), "<testsuite>" + " ".repeat((int) TestReports.MAX_REPORT_BYTES) + "</testsuite>");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> TestReports.read(folder))
+                .isInstanceOf(coral.worker.StageFailure.class).hasMessageContaining("larger than");
+    }
 }

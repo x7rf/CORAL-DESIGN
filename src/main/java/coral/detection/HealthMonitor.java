@@ -55,9 +55,11 @@ public class HealthMonitor {
 
     /** One check: probe, record, and log only when the state changes. Never throws, so the schedule keeps running. */
     public synchronized Outcome check() {
+        // Recorded at the time the check was sent, so a slow reply is never dated after a later event (D-10).
+        java.time.Instant sent = observations.now();
         Outcome outcome = probe();
         try {
-            observations.record(outcome.ok(), outcome.detail());
+            observations.record(sent, outcome.ok(), outcome.detail());
         } catch (RuntimeException e) {
             log.error("Could not record the health check result", e);
         }
@@ -72,7 +74,8 @@ public class HealthMonitor {
         return outcome;
     }
 
-    Outcome probe() {
+    /** One probe without recording it, for the deployer's own checks. */
+    public Outcome probe() {
         HttpRequest request = HttpRequest.newBuilder(url).timeout(timeout).header("Accept", "application/json").GET().build();
         CompletableFuture<HttpResponse<String>> pending = http.sendAsync(request, HttpResponse.BodyHandlers.ofString());
         try {

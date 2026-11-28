@@ -1,5 +1,5 @@
 # One command starts CORAL and the Banking System it watches, and builds the validator image: docker compose up --build
-# Memory limits keep the stack inside an 8 GB laptop: about 1.5 GB running, plus 1.5 GB while a validator runs (D-14).
+# Memory limits keep the stack inside an 8 GB laptop: about 1.6 GB running, plus 1.5 GB while a validator runs (D-14).
 services:
   coral:
     build: .
@@ -8,28 +8,40 @@ services:
     environment:
       CORAL_FIRST_OPERATOR_USERNAME: ${CORAL_FIRST_OPERATOR_USERNAME:-}
       CORAL_FIRST_OPERATOR_PASSWORD: ${CORAL_FIRST_OPERATOR_PASSWORD:-}
+      CORAL_FIRST_OPERATOR_EMAIL: ${CORAL_FIRST_OPERATOR_EMAIL:-}   # where this operator's alerts go (D-16)
+      SPRING_MAIL_HOST: mailpit
+      SPRING_MAIL_PORT: "1025"
       CORAL_TARGET_HEALTHURL: http://bank:8000/health
       CORAL_TARGET_LOGFILE: /app/bank-logs/bank.log
       # Google Gemini (D-15), from .env. Only CORAL receives the key; the bank never does.
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-}
+      # gemini (default), or scripted: reproducible test patches from scenarios/test-patches instead of Gemini,
+      # for deterministic release-path checks when the Gemini service is unavailable.
+      CORAL_REPAIR_MODEL: ${CORAL_REPAIR_MODEL:-gemini}
+      CORAL_REPAIR_SCRIPTEDDIR: /app/test-patches
     volumes:
       - coral-data:/app/data
       - ./config:/app/config:ro
       - ./catalogue:/app/catalogue:ro      # FR-03: CORAL cannot change the catalogue
       - bank-logs:/app/bank-logs:ro        # the bank's JSON log, read-only for CORAL
       - ./bank:/app/bank:ro                # the bank's source: CORAL snapshots it for diagnosis and validation
-      - /var/run/docker.sock:/var/run/docker.sock   # D-14: CORAL starts the isolated validator containers
+      - ./scenarios/test-patches:/app/test-patches:ro   # used only when CORAL_REPAIR_MODEL=scripted
+      - /var/run/docker.sock:/var/run/docker.sock   # D-14, D-11: validator containers, and switching the bank's jar
     group_add:
       # Group allowed to use the Docker socket: 0 on Docker Desktop; on Linux, set DOCKER_SOCKET_GID in .env.
       - "${DOCKER_SOCKET_GID:-0}"
     mem_limit: 768m
     restart: unless-stopped
+    depends_on:
+      - mailpit
 
   # The synthetic Banking System (bank/README.md). CORAL starts without it and records failed health checks.
   bank:
     build: ./bank
     image: coral-bank:local
+    labels:
+      coral.target: bank   # CORAL finds the container to deploy to and roll back by this label (D-11)
     ports: ["127.0.0.1:8000:8000"]
     environment:
       POSTGRES_HOST: bank-db
@@ -41,6 +53,8 @@ services:
       BANK_DEMO_SEED: "true"
       BANK_DEMO_ADMIN_EMAIL: ${BANK_DEMO_ADMIN_EMAIL:-}
       BANK_DEMO_ADMIN_PASSWORD: ${BANK_DEMO_ADMIN_PASSWORD:-}
+      # Demo-only switch for scenario S6: while this file exists /health answers 503; a restart clears it.
+      BANK_DEMO_HEALTH_SWITCH: /tmp/bank-demo-unhealthy
     volumes:
       - bank-logs:/var/log/bank
     depends_on:
@@ -63,6 +77,15 @@ services:
       timeout: 3s
       retries: 30
     mem_limit: 256m
+    restart: unless-stopped
+
+  # Mailpit (D-16): a local mail server with a web inbox, so alert emails stay on this machine.
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports: ["127.0.0.1:8025:8025"]   # web inbox and API
+    environment:
+      MP_MAX_MESSAGES: "500"
+    mem_limit: 64m
     restart: unless-stopped
 
   # The isolated validator image (validator/Dockerfile). This service only builds the image and exits at once;

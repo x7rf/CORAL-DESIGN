@@ -15,12 +15,15 @@ import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 import org.springframework.util.FileSystemUtils;
 
+import coral.deployment.BankRuntime;
 import coral.worker.StageFailure;
 
 /**
  * The target's source, as revisions. A revision is a read-only snapshot of the bank's build inputs (pom.xml, the
- * Maven Wrapper and src/), named after a SHA-256 of their content. A cycle fixes its revision when it is diagnosed;
- * its baseline and every candidate start from a clean copy of that same snapshot.
+ * Maven Wrapper and src/), named after a SHA-256 of their content: src- plus 12 hex digits. The same id is the bank's
+ * release id (D-11): bank/release-id.sh computes it when the bank image is built, the validator computes it for each
+ * patched release, and the bank reports it on /version. A cycle fixes its revision when it is diagnosed; its baseline
+ * and every candidate start from a clean copy of that same snapshot.
  */
 @Component
 public class TargetSource {
@@ -55,14 +58,62 @@ public class TargetSource {
         }
     }
 
-    private final SandboxProperties properties;
+    private static final java.util.regex.Pattern REVISION = java.util.regex.Pattern.compile("src-[0-9a-f]{12}");
 
-    public TargetSource(SandboxProperties properties) {
+    private final SandboxProperties properties;
+    private final BankRuntime bank;
+
+    public TargetSource(SandboxProperties properties, BankRuntime bank) {
         this.properties = properties;
+        this.bank = bank;
     }
 
-    /** The revision of the source as it is now; the snapshot is created the first time. */
+    /**
+     * The source of the release the bank is running now, read from its /version (never cached, D-11). A release CORAL
+     * deployed was saved when it was validated; the release built from the team's source folder is snapshotted from it.
+     */
     public synchronized Snapshot current() {
+        String running = bank.version().map(BankRuntime.BankVersion::version)
+                .orElseThrow(() -> new StageFailure("cannot read the running bank release from its /version"));
+        return ofRelease(running);
+    }
+
+    /** The source of a release: saved when CORAL validated it, or the team's source folder when that is the release. */
+    public synchronized Snapshot ofRelease(String release) {
+        if (release == null || !REVISION.matcher(release).matches()) {
+            throw new StageFailure("the bank reports release '" + release + "', which is not a release id; rebuild the bank image");
+        }
+        Path saved = revisions().resolve(release);
+        if (Files.isDirectory(saved)) {
+            return new Snapshot(release, saved);
+        }
+        Snapshot folder = sourceFolder();
+        if (!folder.revision().equals(release)) {
+            throw new StageFailure("the bank release " + release + " has no saved source, and the source folder is "
+                    + folder.revision() + "; rebuild the bank image from the source folder");
+        }
+        return folder;
+    }
+
+    /** Saves a release's source (a validated candidate) under its revision, checking that the id matches. */
+    public synchronized Snapshot save(Path source, String revision) {
+        Path snapshot = revisions().resolve(revision);
+        if (!Files.isDirectory(snapshot)) {
+            Path partial = revisions().resolve(revision + ".partial");
+            FileSystemUtils.deleteRecursively(partial.toFile());
+            copyBuildInputs(source, partial);
+            String actual = revisionOf(partial);
+            if (!actual.equals(revision)) {
+                FileSystemUtils.deleteRecursively(partial.toFile());
+                throw new StageFailure("the release source is " + actual + ", not " + revision);
+            }
+            move(partial, snapshot);
+        }
+        return new Snapshot(revision, snapshot);
+    }
+
+    /** The team's source folder (bank/), snapshotted under its revision the first time. */
+    public synchronized Snapshot sourceFolder() {
         Path source = properties.source();
         if (!Files.isRegularFile(source.resolve("pom.xml"))) {
             throw new StageFailure("the target source is not available at " + source.toAbsolutePath());
@@ -96,7 +147,8 @@ public class TargetSource {
         return properties.workDir().resolve("revisions");
     }
 
-    static String revisionOf(Path source) {
+    /** The release id of a folder of build inputs; bank/release-id.sh computes the same value. */
+    public static String revisionOf(Path source) {
         try {
             MessageDigest sha = MessageDigest.getInstance("SHA-256");
             for (Path file : buildInputs(source)) {

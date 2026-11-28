@@ -1,0 +1,18 @@
+{
+  "match": "StatementService.periodEnd",
+  "about": "S1 known fault (STATEMENT_MONTH_ROLLOVER): one file, no money class, so Low risk.",
+  "diagnosis": {
+    "faultyClass": "bank.admin.StatementService",
+    "faultyMethod": "periodEnd",
+    "cause": "For a December statement, month + 1 is 13, and LocalDate.of rejects month 13.",
+    "logQuote": "Invalid value for MonthOfYear (valid values 1 - 12): 13",
+    "stackFrame": "at bank.admin.StatementService.periodEnd(StatementService.java:51)",
+    "sourceFile": "src/main/java/bank/admin/StatementService.java",
+    "sourceStartLine": 50,
+    "sourceEndLine": 52
+  },
+  "patch": {
+    "summary": "Compute the end of the period with YearMonth so December rolls over to January.",
+    "diff": "--- a/src/main/java/bank/admin/StatementService.java\n+++ b/src/main/java/bank/admin/StatementService.java\n@@ -50,3 +50,3 @@\n     static LocalDate periodEnd(YearMonth month) {\n-        return LocalDate.of(month.getYear(), month.getMonthValue() + 1, 1);\n+        return month.plusMonths(1).atDay(1);\n     }\n"
+  }
+}

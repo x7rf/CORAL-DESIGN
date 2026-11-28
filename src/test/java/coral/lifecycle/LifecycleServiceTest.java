@@ -130,7 +130,10 @@ class LifecycleServiceTest {
             assertThat(r.reviewedAt()).isNotNull();
         });
         assertThat(work.deploymentQueue()).extracting(WorkQueue.WorkItem::cycleId).contains(cycle.id());
-        assertThatThrownBy(() -> lifecycle.approve(cycle.id(), OPERATOR)).isInstanceOf(Refused.class).hasMessageContaining("already approved");
+        int queued = work.deploymentQueue().size();
+        assertThat(lifecycle.approve(cycle.id(), patch, OPERATOR).recorded()).as("a second click changes nothing").isFalse();
+        assertThat(work.deploymentQueue()).hasSize(queued);
+        assertThat(reviews.forCycle(cycle.id())).hasSize(1);
 
         lifecycle.startDeployment(cycle.id());
         assertThat(cycles.history(cycle.id()).get(0)).satisfies(c -> {

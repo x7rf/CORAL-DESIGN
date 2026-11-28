@@ -10,6 +10,7 @@ import java.util.concurrent.TimeoutException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import com.google.genai.Client;
@@ -30,6 +31,7 @@ import coral.worker.StageFailure;
  * all within the stage's time limit (D-02).
  */
 @Component
+@ConditionalOnProperty(name = "coral.repair.model", havingValue = "gemini", matchIfMissing = true)
 public class GeminiClient implements RepairModel {
 
     private static final Logger log = LoggerFactory.getLogger(GeminiClient.class);

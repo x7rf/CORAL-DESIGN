@@ -27,7 +27,7 @@ import coral.lifecycle.RiskLevel;
 import coral.repair.Patches;
 import coral.worker.WorkQueue.WorkItem;
 
-/** Pending work is stored, survives a restart, and deployment jobs respect pause and one-at-a-time (FR-17). */
+/** Pending work is stored, survives a restart, and an interrupted repair stage is one failed attempt (D-02). */
 @SpringBootTest(properties = {"coral.worker.enabled=false", "coral.target.enabled=false"})
 class RepairWorkerTest {
 
@@ -44,6 +44,9 @@ class RepairWorkerTest {
     @Autowired DeploymentControl deployment;
     @Autowired Patches patches;
     @Autowired AuditLog audit;
+    @Autowired coral.sandbox.ValidationRuns runs;
+    @Autowired org.springframework.transaction.support.TransactionTemplate tx;
+    @Autowired coral.config.CoralProperties properties;
 
     @BeforeAll
     static void operator(@Autowired OperatorService operators) {
@@ -109,17 +112,47 @@ class RepairWorkerTest {
     }
 
     @Test
-    void aJobInterruptedByARestartIsQueuedAgain() {
+    void aRepairStageInterruptedByARestartConsumesExactlyOneFailedAttemptAcrossTwoRestarts() {
         RepairCycle cycle = open();
-        WorkItem item = queue.pendingFor(cycle.id()).orElseThrow();
-        assertThat(queue.claim(item.id())).isTrue(); // the JVM stops while this job runs
+        lifecycle.transition(cycle.id(), CycleStatus.DETECTED, CycleStatus.LOCALIZED, SYSTEM, "root cause");
+        WorkItem first = queue.pendingFor(cycle.id()).orElseThrow();
+        assertThat(queue.claim(first.id())).isTrue(); // the JVM stops while the baseline runs
 
-        int recovered = worker().recover(); // what happens on the next start
-        assertThat(recovered).isGreaterThanOrEqualTo(1);
-        WorkItem again = queue.find(item.id()).orElseThrow();
-        assertThat(again.state()).isEqualTo("PENDING");
-        assertThat(again.recoveries()).isEqualTo(1);
-        assertThat(audit.forCycle(cycle.id())).extracting(AuditLog.Event::action).contains("WORK_RECOVERED");
+        assertThat(worker().recover()).as("first restart").isEqualTo(1);
+        assertThat(queue.find(first.id()).orElseThrow().state()).isEqualTo("FAILED");
+        assertThat(lifecycle.get(cycle.id()).failedAttempts()).isEqualTo(1);
+        WorkItem second = queue.pendingFor(cycle.id()).orElseThrow();
+        assertThat(second.kind()).as("the stage is tried again").isEqualTo(WorkKind.BASELINE);
+        assertThat(worker().recover()).as("recovering twice counts nothing more").isZero();
+        assertThat(lifecycle.get(cycle.id()).failedAttempts()).isEqualTo(1);
+
+        assertThat(queue.claim(second.id())).isTrue(); // and stops again during the retry
+        assertThat(worker().recover()).as("second restart").isEqualTo(1);
+        RepairCycle after = lifecycle.get(cycle.id());
+        assertThat(after.failedAttempts()).isEqualTo(2);
+        assertThat(after.status()).as("still within the limit of " + properties.attemptLimit()).isEqualTo(CycleStatus.LOCALIZED);
+        assertThat(audit.forCycle(cycle.id())).filteredOn(e -> e.action().equals("ATTEMPT_FAILED")).extracting(AuditLog.Event::detail)
+                .containsExactly("Failed attempt 1 of 3: the baseline stage was interrupted by a CORAL restart",
+                        "Failed attempt 2 of 3: the baseline stage was interrupted by a CORAL restart");
+
+        queue.claim(queue.pendingFor(cycle.id()).orElseThrow().id());
+        worker().recover(); // a third restart reaches the limit
+        assertThat(lifecycle.get(cycle.id()).status()).isEqualTo(CycleStatus.UNRESOLVED);
+        assertThat(cycles.history(cycle.id()).getFirst().note()).startsWith("Attempt limit reached (3 of 3)");
+    }
+
+    @Test
+    void anInterruptedValidationGoesBackToRepairingButAFinishedOneIsNotCounted() {
+        RepairCycle cycle = open();
+        lifecycle.transition(cycle.id(), CycleStatus.DETECTED, CycleStatus.LOCALIZED, SYSTEM, "root cause");
+        lifecycle.transition(cycle.id(), CycleStatus.LOCALIZED, CycleStatus.REPAIRING, SYSTEM, "baseline");
+        patches.save(cycle.id(), 1, "src-0123456789ab", List.of("src/main/java/bank/admin/A.java"), "+x", null);
+        lifecycle.transition(cycle.id(), CycleStatus.REPAIRING, CycleStatus.VALIDATING, SYSTEM, "attempt 1");
+        queue.claim(queue.pendingFor(cycle.id()).orElseThrow().id());
+
+        worker().recover();
+        assertThat(lifecycle.get(cycle.id()).status()).isEqualTo(CycleStatus.REPAIRING);
+        assertThat(lifecycle.get(cycle.id()).failedAttempts()).isEqualTo(1);
     }
 
     @Test
@@ -135,27 +168,13 @@ class RepairWorkerTest {
     }
 
     @Test
-    void deploymentJobsWaitWhilePausedAndRunOldestFirstOneAtATime() {
-        RepairCycle first = queuedLowRisk();
-        RepairCycle second = queuedLowRisk();
-        List<Long> deployed = new ArrayList<>();
-        RepairWorker worker = worker(new StageHandler() {
-            public WorkKind kind() { return WorkKind.DEPLOY; }
-            public void handle(WorkItem item) {
-                lifecycle.startDeployment(item.cycleId());
-                deployed.add(item.cycleId());
-            }
-        });
-
-        deployment.pause("ops.worker");
-        assertThat(worker.runOnce()).as("paused: nothing deploys").isFalse();
-        assertThat(queue.deploymentQueue()).extracting(WorkItem::cycleId).containsSubsequence(first.id(), second.id());
-
-        deployment.resume("ops.worker");
-        assertThat(worker.runOnce()).isTrue();
-        assertThat(worker.runOnce()).as("one deployment at a time").isFalse();
-        assertThat(deployed).containsExactly(first.id());
-        assertThat(lifecycle.get(second.id()).status()).isEqualTo(CycleStatus.VALIDATING);
+    void theRepairWorkerLeavesDeploymentJobsToTheReleaseManager() {
+        RepairCycle cycle = queuedLowRisk();
+        List<Long> handled = new ArrayList<>();
+        RepairWorker worker = worker(handler(WorkKind.DEPLOY, handled));
+        assertThat(worker.handledKinds()).doesNotContain(WorkKind.DEPLOY);
+        assertThat(worker.runOnce()).isFalse();
+        assertThat(queue.deploymentQueue()).extracting(WorkItem::cycleId).contains(cycle.id());
     }
 
     @Test
@@ -187,7 +206,7 @@ class RepairWorkerTest {
         for (int i = 0; i < handlers.length; i++) {
             beans.addBean("handler" + i, handlers[i]);
         }
-        return new RepairWorker(queue, beans.getBeanProvider(StageHandler.class), deployment, cycles, audit);
+        return new RepairWorker(queue, beans.getBeanProvider(StageHandler.class), cycles, lifecycle, patches, runs, audit, tx);
     }
 
     private static StageHandler handler(WorkKind kind, List<Long> seen) {

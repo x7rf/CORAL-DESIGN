@@ -14,19 +14,22 @@ import coral.detection.TargetProperties;
 import coral.worker.RepairWorker;
 
 /**
- * The three background loops, each with its own thread so a long repair job never delays a health check or log
- * collection:
+ * The five background loops, each with its own thread so a long repair job never delays a health check, log
+ * collection, an observation verdict or a rollback:
  * <ul>
  *   <li>health checks, starting every health-check interval (FR-02);</li>
  *   <li>log collection, every log-poll interval, which is at most one health-check interval (FR-01, NFR-02);</li>
- *   <li>the repair worker, every health-check interval.</li>
+ *   <li>the repair worker, every health-check interval;</li>
+ *   <li>the release manager (deploy, observe, roll back), every deployment poll interval;</li>
+ *   <li>alert email delivery, every few seconds (FR-26).</li>
  * </ul>
  * Tests turn loops off with coral.worker.enabled=false and coral.target.enabled=false.
  */
 @Configuration
 public class SchedulingConfig implements SchedulingConfigurer {
 
-    static final int LOOPS = 3;
+    static final int LOOPS = 5;
+    static final java.time.Duration MAIL_INTERVAL = java.time.Duration.ofSeconds(3);
 
     private final RepairWorker worker;
     private final HealthMonitor health;
@@ -35,10 +38,14 @@ public class SchedulingConfig implements SchedulingConfigurer {
     private final TargetProperties target;
     private final boolean workerEnabled;
     private final ThreadPoolTaskScheduler scheduler;
+    private final coral.deployment.ReleaseManager releases;
+    private final coral.deployment.DeploymentProperties deployment;
+    private final coral.notification.MailDelivery mail;
 
     public SchedulingConfig(RepairWorker worker, HealthMonitor health, LogCollector logs, CoralProperties properties,
                             TargetProperties target, @Value("${coral.worker.enabled:true}") boolean workerEnabled,
-                            ThreadPoolTaskScheduler coralScheduler) {
+                            ThreadPoolTaskScheduler coralScheduler, coral.deployment.ReleaseManager releases,
+                            coral.deployment.DeploymentProperties deployment, coral.notification.MailDelivery mail) {
         this.worker = worker;
         this.health = health;
         this.logs = logs;
@@ -46,6 +53,9 @@ public class SchedulingConfig implements SchedulingConfigurer {
         this.target = target;
         this.workerEnabled = workerEnabled;
         this.scheduler = coralScheduler;
+        this.releases = releases;
+        this.deployment = deployment;
+        this.mail = mail;
         if (target.logPollInterval().compareTo(properties.healthCheckInterval()) > 0) {
             throw new IllegalArgumentException("coral.target.log-poll-interval must not be longer than "
                     + "coral.health-check-interval, so a fault is detected within one interval (NFR-02)");
@@ -76,6 +86,10 @@ public class SchedulingConfig implements SchedulingConfigurer {
         }
         if (workerEnabled) {
             registrar.addFixedDelayTask(worker::tick, properties.healthCheckInterval());
+            registrar.addFixedDelayTask(mail::deliverPending, MAIL_INTERVAL);
+            if (deployment.enabled()) {
+                registrar.addFixedDelayTask(releases::tick, deployment.pollInterval());
+            }
         }
     }
 }

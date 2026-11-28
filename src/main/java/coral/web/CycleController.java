@@ -32,7 +32,6 @@ import coral.lifecycle.StatusChange;
 import coral.repair.Diagnoses;
 import coral.repair.Patches;
 import coral.sandbox.ValidationRuns;
-import coral.worker.WorkQueue;
 
 /** Repair Cycles (FR-24) and Cycle History (FR-25), with the FR-14 approve and reject actions. */
 @Controller
@@ -47,7 +46,6 @@ public class CycleController {
     private final PatchReviewRepository reviews;
     private final Patches patches;
     private final DeploymentEvents deployments;
-    private final WorkQueue work;
     private final Display display;
     private final Clock clock;
     private final EvidenceRepository evidence;
@@ -55,17 +53,17 @@ public class CycleController {
     private final CoralProperties properties;
     private final Diagnoses diagnoses;
     private final ValidationRuns runs;
+    private final ReleaseView releases;
 
     public CycleController(RepairCycleRepository cycles, LifecycleService lifecycle, PatchReviewRepository reviews,
-                           Patches patches, DeploymentEvents deployments, WorkQueue work, Display display, Clock clock,
+                           Patches patches, DeploymentEvents deployments, Display display, Clock clock,
                            EvidenceRepository evidence, TargetProperties target, CoralProperties properties,
-                           Diagnoses diagnoses, ValidationRuns runs) {
+                           Diagnoses diagnoses, ValidationRuns runs, ReleaseView releases) {
         this.cycles = cycles;
         this.lifecycle = lifecycle;
         this.reviews = reviews;
         this.patches = patches;
         this.deployments = deployments;
-        this.work = work;
         this.display = display;
         this.clock = clock;
         this.evidence = evidence;
@@ -73,6 +71,7 @@ public class CycleController {
         this.properties = properties;
         this.diagnoses = diagnoses;
         this.runs = runs;
+        this.releases = releases;
     }
 
     static final int EVIDENCE_SHOWN = 100;
@@ -92,6 +91,8 @@ public class CycleController {
         model.addAttribute("attentionTotal", attention.size());
         model.addAttribute("activeTotal", all.stream().filter(c -> DashboardController.ACTIVE.contains(c.status())).count());
         model.addAttribute("healedTotal", all.stream().filter(c -> c.status() == CycleStatus.HEALED).count());
+        model.addAttribute("queued", releases.queuePositions());
+        model.addAttribute("unverified", releases.unverifiedRollbacks());
         return "cycles/list";
     }
 
@@ -105,12 +106,11 @@ public class CycleController {
         }
         List<StatusChange> history = cycles.history(id);
         var patch = patches.latestFor(id).orElse(null);
-        List<WorkQueue.WorkItem> queue = work.deploymentQueue();
-        int position = 0;
-        for (int i = 0; i < queue.size(); i++) {
-            if (queue.get(i).cycleId() == id) position = i + 1;
-        }
+        int position = releases.queuePositions().getOrDefault(id, 0);
         model.addAttribute("cycle", cycle);
+        model.addAttribute("release", releases.forCycle(id));
+        model.addAttribute("running", releases.running());
+        model.addAttribute("observationPeriod", properties.observationPeriod());
         model.addAttribute("history", history);
         model.addAttribute("steps", Stepper.build(cycle, history, display));
         model.addAttribute("patch", patch);
@@ -154,23 +154,34 @@ public class CycleController {
         return rows;
     }
 
+    /** FR-14 approve, bound to the patch the page showed. A repeated click finds the approval already recorded. */
     @PostMapping("/cycles/{id}/approve")
-    String approve(@PathVariable long id, Principal principal, RedirectAttributes redirect) {
+    String approve(@PathVariable long id, @RequestParam(required = false) Long patchId, Principal principal,
+                   RedirectAttributes redirect) {
         try {
-            lifecycle.approve(id, principal.getName());
-            redirect.addFlashAttribute("notice", "Approved. The patch is queued for deployment.");
+            if (patchId == null) {
+                throw new LifecycleException.Refused("The form did not say which patch you reviewed. Reload the page.");
+            }
+            LifecycleService.ReviewOutcome outcome = lifecycle.approve(id, patchId, principal.getName());
+            redirect.addFlashAttribute("notice", outcome.recorded() ? "Approved. The patch is queued for deployment."
+                    : "Already approved by " + outcome.review().reviewedBy() + "; nothing changed.");
         } catch (LifecycleException e) {
             redirect.addFlashAttribute("decisionError", e.getMessage());
         }
         return "redirect:/cycles/" + id;
     }
 
+    /** FR-14 reject with a required reason, bound to the patch the page showed. */
     @PostMapping("/cycles/{id}/reject")
-    String reject(@PathVariable long id, @RequestParam(defaultValue = "") String reason, Principal principal,
-                  RedirectAttributes redirect) {
+    String reject(@PathVariable long id, @RequestParam(required = false) Long patchId,
+                  @RequestParam(defaultValue = "") String reason, Principal principal, RedirectAttributes redirect) {
         try {
-            lifecycle.reject(id, principal.getName(), reason);
-            redirect.addFlashAttribute("notice", "Rejected. The cycle is now Unresolved.");
+            if (patchId == null) {
+                throw new LifecycleException.Refused("The form did not say which patch you reviewed. Reload the page.");
+            }
+            LifecycleService.ReviewOutcome outcome = lifecycle.reject(id, patchId, principal.getName(), reason);
+            redirect.addFlashAttribute("notice", outcome.recorded() ? "Rejected. The cycle is now Unresolved."
+                    : "Already rejected by " + outcome.review().reviewedBy() + "; nothing changed.");
         } catch (LifecycleException e) {
             redirect.addFlashAttribute("decisionError", e.getMessage());
             redirect.addFlashAttribute("reason", reason);

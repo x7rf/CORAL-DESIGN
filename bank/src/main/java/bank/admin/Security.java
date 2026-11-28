@@ -45,7 +45,7 @@ class Security {
     SecurityFilterChain securityFilterChain(HttpSecurity http, Administrators admins) throws Exception {
         return http
                 .authorizeHttpRequests(routes -> routes
-                        .requestMatchers("/login/", "/static/**", "/error", "/health").permitAll()
+                        .requestMatchers("/login/", "/static/**", "/error", "/health", "/version").permitAll()
                         .anyRequest().access((authentication, context) -> new AuthorizationDecision(
                                 authentication.get().getPrincipal() instanceof Administrators.Staff staff
                                         && admins.active(staff))))

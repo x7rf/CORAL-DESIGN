@@ -18,7 +18,8 @@ import coral.worker.StageFailure;
 
 /**
  * Reads the JUnit XML reports Maven Surefire writes, as copied out of the validator. The files come from a run where
- * candidate code executed, so the parser refuses DOCTYPEs and external entities, and oversized files are skipped.
+ * candidate code executed, so the parser refuses DOCTYPEs and external entities. A report that cannot be read, is
+ * oversized, or holds fewer test cases than it declares makes the whole result unreadable (a StageFailure).
  */
 public final class TestReports {
 
@@ -28,6 +29,11 @@ public final class TestReports {
     public record TestCase(String className, String name, Outcome outcome, String type, String message, String detail) {
 
         /** The failure as one text, starting like a stack trace: "type: message". */
+        /** "class#name", the identity recorded for a baseline test. */
+        public String id() {
+            return className + "#" + name;
+        }
+
         public String failureText() {
             return (type == null ? "" : type) + (message == null ? "" : ": " + message) + "\n" + (detail == null ? "" : detail);
         }
@@ -45,9 +51,11 @@ public final class TestReports {
         }
         try (Stream<Path> files = Files.list(folder)) {
             for (Path file : files.filter(f -> f.getFileName().toString().matches("TEST-.*\\.xml")).sorted().toList()) {
-                if (Files.size(file) <= MAX_REPORT_BYTES) {
-                    cases.addAll(parse(file));
+                if (Files.size(file) > MAX_REPORT_BYTES) {
+                    throw new StageFailure("unreadable test report " + file.getFileName() + ": larger than "
+                            + MAX_REPORT_BYTES / 1_000_000 + " MB");
                 }
+                cases.addAll(parse(file));
             }
         } catch (IOException e) {
             throw new StageFailure("could not read the test reports: " + e.getMessage(), e);
@@ -62,7 +70,13 @@ public final class TestReports {
             factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
             factory.setExpandEntityReferences(false);
             DocumentBuilder builder = factory.newDocumentBuilder();
-            NodeList testcases = builder.parse(file.toFile()).getElementsByTagName("testcase");
+            Element suite = builder.parse(file.toFile()).getDocumentElement();
+            NodeList testcases = suite.getElementsByTagName("testcase");
+            String declared = suite.getAttribute("tests");
+            if (!declared.isEmpty() && Integer.parseInt(declared.strip()) != testcases.getLength()) {
+                throw new StageFailure("incomplete test report " + file.getFileName() + ": it declares " + declared
+                        + " tests but contains " + testcases.getLength());
+            }
             List<TestCase> cases = new ArrayList<>();
             for (int i = 0; i < testcases.getLength(); i++) {
                 Element test = (Element) testcases.item(i);
@@ -74,6 +88,8 @@ public final class TestReports {
                         problem == null ? null : problem.getTextContent().strip()));
             }
             return cases;
+        } catch (StageFailure e) {
+            throw e;
         } catch (Exception e) {
             throw new StageFailure("unreadable test report " + file.getFileName() + ": " + e.getMessage(), e);
         }

@@ -53,6 +53,11 @@ public class EvidenceRepository {
                 .list();
     }
 
+    /** D-10: the first evidence joined to this cycle and logged after {@code after}, which means the fault came back. */
+    public Optional<Evidence> firstLoggedAfter(long cycleId, Instant after) {
+        return forCycle(cycleId).stream().filter(e -> e.loggedAt().isAfter(after)).findFirst();
+    }
+
     public long count() {
         return jdbc.sql("SELECT count(*) FROM evidence").query(Long.class).single();
     }

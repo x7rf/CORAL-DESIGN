@@ -42,6 +42,15 @@ These accounts carry 8 postings dated October to December 2026, including one fa
 
 CORAL treats anything other than `200` with `UP` within 2 s as a failed check (D-08).
 
+
+## Version
+
+`GET /version` needs no sign-in. It returns the release id and the SHA-256 of the running jar, for example `{"version":"src-208bb297cbfa","jarSha256":"3ffcf3bc…"}`.
+- The release id is a SHA-256 over the build inputs (`pom.xml`, the Maven Wrapper and `src/`). [`release-id.sh`](release-id.sh) computes it when the image is built and writes it to `/app/RELEASE`; CORAL computes the same id.
+- When CORAL deploys a validated release, it replaces `/app/bank.jar` and `/app/RELEASE` in this container and restarts it. The data stays in the separate database.
+- A missing or malformed release file reports `unknown`.
+
+**Demo health switch (CORAL scenario S6).** When `BANK_DEMO_HEALTH_SWITCH` names a file (Compose uses `/tmp/bank-demo-unhealthy`), `/health` answers `503` `{"status":"DOWN"}` while that file exists. The file is removed at startup, so a restart turns the switch off. Without the variable the switch does not exist.
 ## Logs
 
 When `BANK_LOG_FILE` is set, Spring Boot's structured logging writes every entry to that file as one JSON object per line, using Logstash field names. Compose sets it to `/var/log/bank/bank.log` on the `bank-logs` volume, which CORAL mounts read-only.
@@ -83,6 +92,7 @@ cd bank
 | Test | Needs PostgreSQL | What it covers |
 |---|---|---|
 | `StatementPeriodTest` | No | Statement periods for ordinary months |
+| `ReleaseIdentityTest` | No | `/version` values and the demo health switch |
 | `AdminWebTest` | Yes | Every admin workflow over HTTP: customers, accounts, transactions, a June statement, invalid months, and `/health` |
 
 `AdminWebTest` runs only when `BANK_TEST_JDBC_URL` is set. It creates its own schema with fictional data:
@@ -121,6 +131,7 @@ Outside Docker, the original interactive command still creates an administrator:
 | `StatementService.java` | Monthly statements |
 | `ReportService.java` | Management reports |
 | `Health.java` | `/health` |
+| `Version.java`, `DemoHealthSwitch.java` | `/version` and the demo health switch |
 | `DemoSeed.java` | Synthetic demo data and the demo administrator |
 | `Security.java` and `Administrators.java` | Administrator login, sessions, throttling and authorization |
 | `src/main/resources/templates` | Server-rendered pages |

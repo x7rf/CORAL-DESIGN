@@ -1,0 +1,18 @@
+{
+  "match": "ReportService.topCustomers",
+  "about": "S3 Unmatched fault: the top-customers report with fewer than five customers. Unmatched, so High risk.",
+  "diagnosis": {
+    "faultyClass": "bank.admin.ReportService",
+    "faultyMethod": "topCustomers",
+    "cause": "subList(0, 5) fails when the bank has fewer than five customers.",
+    "logQuote": "IndexOutOfBoundsException",
+    "stackFrame": "bank.admin.ReportService.topCustomers(ReportService.java:27)",
+    "sourceFile": "src/main/java/bank/admin/ReportService.java",
+    "sourceStartLine": 27,
+    "sourceEndLine": 27
+  },
+  "patch": {
+    "summary": "Take at most five customers.",
+    "diff": "--- a/src/main/java/bank/admin/ReportService.java\n+++ b/src/main/java/bank/admin/ReportService.java\n@@ -26,2 +26,2 @@\n                 \"\"\").query(CustomerBalance.class).list();\n-        return ranked.subList(0, TOP_CUSTOMERS);\n+        return ranked.subList(0, Math.min(TOP_CUSTOMERS, ranked.size()));\n"
+  }
+}

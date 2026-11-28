@@ -159,7 +159,8 @@ public class RepairService {
         Deadline deadline = Deadline.after(properties.stageTimeLimit(), clock);
         try {
             Diagnosis diagnosis = diagnoses.latestFor(cycleId).orElseThrow(() -> new StageFailure("the cycle has no diagnosis"));
-            Snapshot snapshot = source.revision(diagnosis.revision());
+            // D-03: a patch is always written against the release that runs now, which may be newer than the diagnosis.
+            Snapshot snapshot = source.current();
             String hiddenTest = catalogue.find(cycle.problemType()).map(ProblemType::test).orElse(null);
             String request = patchRequest(diagnosis, firstEvidence(cycleId), snapshot, patches.latestFor(cycleId).orElse(null), hiddenTest);
             String answer = model.generateJson(PATCH_INSTRUCTIONS, request, PATCH_SCHEMA, deadline.remaining());
@@ -172,7 +173,7 @@ public class RepairService {
             }
             int attempt = patches.countFor(cycleId) + 1;
             tx.executeWithoutResult(status -> {
-                patches.save(cycleId, attempt, diagnosis.revision(), files, diff, text(json, "summary"));
+                patches.save(cycleId, attempt, snapshot.revision(), files, diff, text(json, "summary"));
                 lifecycle.transition(cycleId, CycleStatus.REPAIRING, CycleStatus.VALIDATING, SYSTEM,
                         "Attempt " + attempt + ": candidate patch for " + String.join(", ", files));
             });

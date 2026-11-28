@@ -32,6 +32,7 @@ import coral.lifecycle.LifecycleException.StaleCycle;
 import coral.lifecycle.LifecycleException.TerminalCycle;
 import coral.lifecycle.PatchReviewRepository.Decision;
 import coral.lifecycle.PatchReviewRepository.PatchReview;
+import coral.notification.AlertService;
 import coral.repair.Patches;
 import coral.repair.Patches.Patch;
 import coral.worker.WorkKind;
@@ -58,11 +59,12 @@ public class LifecycleService {
     private final AuditLog audit;
     private final OperatorRepository operators;
     private final CoralProperties properties;
+    private final AlertService alerts;
     private final Clock clock;
 
     public LifecycleService(RepairCycleRepository cycles, PatchReviewRepository reviews, Patches patches, WorkQueue work,
                             DeploymentControl deployment, AuditLog audit, OperatorRepository operators,
-                            CoralProperties properties, Clock clock) {
+                            CoralProperties properties, AlertService alerts, Clock clock) {
         this.cycles = cycles;
         this.reviews = reviews;
         this.patches = patches;
@@ -71,6 +73,7 @@ public class LifecycleService {
         this.audit = audit;
         this.operators = operators;
         this.properties = properties;
+        this.alerts = alerts;
         this.clock = clock;
     }
 
@@ -160,61 +163,113 @@ public class LifecycleService {
         return counted;
     }
 
-    /**
-     * A patch passed validation. Medium and High risk wait for an operator; Low risk joins the deployment
-     * queue and keeps the Validating status until its deployment starts (D-05).
-     */
+    /** {@link #acceptValidatedPatch(long, long, RiskPolicy.Assessment)} with a plain reason. */
     @Transactional
     public RepairCycle acceptValidatedPatch(long cycleId, long patchId, RiskLevel risk) {
+        return acceptValidatedPatch(cycleId, patchId, new RiskPolicy.Assessment(risk, "Risk " + risk));
+    }
+
+    /**
+     * A patch passed validation and was classified (FR-13). Medium and High risk wait for an operator; Low risk joins
+     * the deployment queue and keeps the Validating status until its deployment starts (D-05). The risk reason is
+     * saved with the patch.
+     */
+    @Transactional
+    public RepairCycle acceptValidatedPatch(long cycleId, long patchId, RiskPolicy.Assessment risk) {
         RepairCycle cycle = get(cycleId);
         requireStatus(cycle, VALIDATING);
         Patch patch = latestPatch(cycle);
         if (patch.id() != patchId) {
             throw new Refused("Patch " + patchId + " is not the latest attempt for cycle #" + cycleId);
         }
-        if (!cycles.updateRisk(cycle, risk, clock.instant())) {
+        if (!cycles.updateRisk(cycle, risk.level(), clock.instant())) {
             throw stale(cycle);
         }
-        patches.recordEvent(patchId, "ACCEPTED", "Validated; risk " + risk);
+        patches.recordEvent(patchId, "ACCEPTED", risk.reason());
         RepairCycle classified = get(cycleId);
-        if (risk.needsApproval()) {
-            return apply(classified, VALIDATING, AWAITING_APPROVAL, SYSTEM, risk + " risk: operator approval required");
+        if (risk.level().needsApproval()) {
+            return apply(classified, VALIDATING, AWAITING_APPROVAL, SYSTEM, risk.reason() + ". Operator approval required");
         }
         work.enqueue(cycleId, WorkKind.DEPLOY);
-        audit.record(cycleId, SYSTEM, "DEPLOYMENT_QUEUED", "Low-risk patch attempt " + patch.attemptNo() + " skips approval");
+        audit.record(cycleId, SYSTEM, "DEPLOYMENT_QUEUED", "Low-risk patch attempt " + patch.attemptNo()
+                + " is eligible without approval (" + risk.reason() + ")");
         return classified;
     }
 
-    /** FR-14 approve: records the decision and queues the deployment. The status stays Awaiting Approval until it starts. */
+    /** What an approve or reject request did. A repeated click finds the decision already recorded. */
+    public record ReviewOutcome(boolean recorded, PatchReview review) {
+    }
+
+    /** FR-14 approve for the cycle's latest patch. Prefer {@link #approve(long, long, String)}, which names the patch. */
     @Transactional
-    public void approve(long cycleId, String username) {
+    public ReviewOutcome approve(long cycleId, String username) {
+        RepairCycle cycle = get(cycleId);
+        requireNotFinal(cycle);
+        return approve(cycleId, latestPatch(cycle).id(), username);
+    }
+
+    /**
+     * FR-14 approve, bound to the patch the operator reviewed. Queues the deployment; the status stays Awaiting
+     * Approval until it starts (D-05). Approving a patch that is already approved changes nothing, so a double click
+     * is safe; a page showing an older patch, or a cycle that moved on, is refused.
+     */
+    @Transactional
+    public ReviewOutcome approve(long cycleId, long patchId, String username) {
         requireOperator(username);
         RepairCycle cycle = get(cycleId);
+        Optional<PatchReview> earlier = reviews.forPatch(patchId).filter(r -> r.cycleId() == cycleId);
+        if (earlier.isPresent() && earlier.get().decision() == Decision.APPROVED) {
+            return new ReviewOutcome(false, earlier.get());
+        }
         requireStatus(cycle, AWAITING_APPROVAL);
-        Patch patch = latestPatch(cycle);
+        Patch patch = reviewedPatch(cycle, patchId);
         requireUndecided(patch);
         reviews.insert(cycleId, patch.id(), Decision.APPROVED, null, username, clock.instant());
         work.enqueue(cycleId, WorkKind.DEPLOY);
-        audit.record(cycleId, username, "PATCH_APPROVED", "Patch attempt " + patch.attemptNo() + " queued for deployment");
+        audit.record(cycleId, username, "PATCH_APPROVED", "Patch attempt " + patch.attemptNo() + " (patch " + patch.id()
+                + ") queued for deployment");
+        return new ReviewOutcome(true, reviews.forPatch(patch.id()).orElseThrow());
     }
 
-    /** FR-14 reject: records the decision with its reason and marks the cycle Unresolved, as the operator. */
+    /** FR-14 reject for the cycle's latest patch. Prefer {@link #reject(long, long, String, String)}. */
     @Transactional
     public RepairCycle reject(long cycleId, String username, String reason) {
+        RepairCycle cycle = get(cycleId);
+        requireNotFinal(cycle);
+        reject(cycleId, latestPatch(cycle).id(), username, reason);
+        return get(cycleId);
+    }
+
+    /**
+     * FR-14 reject, bound to the patch the operator reviewed: records the decision with its required reason and marks
+     * the cycle Unresolved under the operator's username. A repeated click finds the rejection already recorded.
+     */
+    @Transactional
+    public ReviewOutcome reject(long cycleId, long patchId, String username, String reason) {
         requireOperator(username);
         String text = reason == null ? "" : reason.trim();
+        RepairCycle cycle = get(cycleId);
+        Optional<PatchReview> earlier = reviews.forPatch(patchId).filter(r -> r.cycleId() == cycleId);
+        if (earlier.isPresent() && earlier.get().decision() == Decision.REJECTED) {
+            return new ReviewOutcome(false, earlier.get());
+        }
         if (text.isEmpty()) {
             throw new Refused("A reason is required to reject a patch");
         }
         if (text.length() > MAX_REASON_LENGTH) {
             throw new Refused("The reason must be at most " + MAX_REASON_LENGTH + " characters");
         }
-        RepairCycle cycle = get(cycleId);
         requireStatus(cycle, AWAITING_APPROVAL);
-        Patch patch = latestPatch(cycle);
+        Patch patch = reviewedPatch(cycle, patchId);
         requireUndecided(patch);
         reviews.insert(cycleId, patch.id(), Decision.REJECTED, text, username, clock.instant());
-        return apply(cycle, AWAITING_APPROVAL, UNRESOLVED, username, "Rejected: " + text);
+        apply(cycle, AWAITING_APPROVAL, UNRESOLVED, username, "Rejected: " + text);
+        return new ReviewOutcome(true, reviews.forPatch(patch.id()).orElseThrow());
+    }
+
+    /** The approval that lets this cycle's patch deploy, if any (D-03 carries it to a re-validated release). */
+    public Optional<PatchReview> approvalFor(long cycleId) {
+        return patches.latestFor(cycleId).flatMap(p -> reviews.forPatch(p.id())).filter(r -> r.decision() == Decision.APPROVED);
     }
 
     /** Starts a queued deployment. An approved patch's change is recorded under the approving operator (D-06). */
@@ -248,7 +303,8 @@ public class LifecycleService {
         if (!cycles.updateStatus(cycle, next, now)) {
             throw stale(cycle);
         }
-        cycles.insertStatusChange(cycle.id(), cycle.status(), next, actor, now, note);
+        long change = cycles.insertStatusChange(cycle.id(), cycle.status(), next, actor, now, note);
+        alerts.statusChanged(cycle, change, next, note);
         WorkKind job = WorkKind.forStatus(next);
         if (job != null) {
             work.enqueue(cycle.id(), job);
@@ -278,6 +334,16 @@ public class LifecycleService {
 
     private Patch latestPatch(RepairCycle cycle) {
         return patches.latestFor(cycle.id()).orElseThrow(() -> new Refused("Cycle #" + cycle.id() + " has no patch yet"));
+    }
+
+    /** The patch the operator reviewed, which must still be the cycle's latest attempt. */
+    private Patch reviewedPatch(RepairCycle cycle, long patchId) {
+        Patch latest = latestPatch(cycle);
+        if (latest.id() != patchId) {
+            throw new Refused("The page showed an older patch (" + patchId + "); cycle #" + cycle.id()
+                    + " now has attempt " + latest.attemptNo() + ". Reload the page and review it.");
+        }
+        return latest;
     }
 
     private PatchReview approvalOf(RepairCycle cycle) {

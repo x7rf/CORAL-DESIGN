@@ -12,6 +12,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.stereotype.Component;
 
 /**
@@ -21,10 +22,10 @@ import org.springframework.stereotype.Component;
  * out with {@code docker cp}, so no host path is shared with candidate code.
  */
 @Component
-public class DockerValidator implements Validator {
+public class DockerValidator implements Validator, InitializingBean {
 
     /** The result of one command: exit status, the end of its output, and whether it was stopped at its time limit. */
-    record Result(int exit, String output, boolean timedOut) {
+    public record Result(int exit, String output, boolean timedOut) {
     }
 
     private static final Logger log = LoggerFactory.getLogger(DockerValidator.class);
@@ -66,6 +67,28 @@ public class DockerValidator implements Validator {
         }
     }
 
+    /**
+     * A validator container whose run a CORAL restart interrupted is never removed by that run, so containers with the
+     * validator label are removed when CORAL starts: here, while the application is created and before the background
+     * loops start, so a run started after the restart is never touched.
+     */
+    @Override
+    public void afterPropertiesSet() {
+        removeLeftovers();
+    }
+
+    void removeLeftovers() {
+        Result found = docker(DOCKER_STEP, "ps", "--all", "--quiet", "--filter", "label=coral.validator=true");
+        if (found.exit() != 0) {
+            log.debug("Could not list leftover validator containers: {}", found.output().strip());
+            return;
+        }
+        for (String id : found.output().lines().map(String::strip).filter(l -> !l.isEmpty()).toList()) {
+            docker(DOCKER_STEP, "rm", "--force", "--volumes", id);
+            log.info("Removed validator container {} left by an interrupted run", id);
+        }
+    }
+
     private Result docker(Duration timeLimit, String... args) {
         List<String> command = new ArrayList<>();
         command.add(properties.docker());
@@ -74,7 +97,7 @@ public class DockerValidator implements Validator {
     }
 
     /** Runs a command with a time limit; on timeout the process is killed. Output is stdout and stderr together. */
-    static Result run(List<String> command, Duration timeLimit) {
+    public static Result run(List<String> command, Duration timeLimit) {
         Path output = null;
         Process process = null;
         try {
@@ -84,7 +107,7 @@ public class DockerValidator implements Validator {
             if (!finished) {
                 process.destroyForcibly().waitFor(10, TimeUnit.SECONDS);
             }
-            String text = tail(Files.readString(output, StandardCharsets.UTF_8), 20_000);
+            String text = headAndTail(Files.readString(output, StandardCharsets.UTF_8), 4_000, 16_000);
             return new Result(finished ? process.exitValue() : -1, text, !finished);
         } catch (IOException e) {
             log.warn("Could not run {}: {}", command.getFirst(), e.getMessage());
@@ -104,6 +127,18 @@ public class DockerValidator implements Validator {
                 }
             }
         }
+    }
+
+    /**
+     * The start and the end of a long output. The harness prints the release id and jar checksum first, before any
+     * candidate code runs, so the start is always kept however much the tests print.
+     */
+    static String headAndTail(String text, int head, int tail) {
+        if (text.length() <= head + tail) {
+            return text;
+        }
+        return text.substring(0, head) + "\n… (" + (text.length() - head - tail) + " characters left out)\n"
+                + text.substring(text.length() - tail);
     }
 
     static String tail(String text, int max) {

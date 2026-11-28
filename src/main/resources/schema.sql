@@ -241,6 +241,91 @@ CREATE TRIGGER IF NOT EXISTS validation_run_no_delete BEFORE DELETE ON validatio
 BEGIN SELECT RAISE(ABORT, 'validation_run records are append-only'); END
 @@
 
+-- The regression tests that ran and passed in a cycle's baseline (FR-07, FR-10). Every one of them must run and pass
+-- again for each candidate of that cycle; a missing or unreadable result rejects the candidate.
+CREATE TABLE IF NOT EXISTS baseline_test (
+    id         INTEGER PRIMARY KEY,
+    cycle_id   INTEGER NOT NULL REFERENCES repair_cycle (id),
+    run_id     INTEGER NOT NULL REFERENCES validation_run (id),
+    class_name TEXT NOT NULL,
+    test_name  TEXT NOT NULL,
+    UNIQUE (run_id, class_name, test_name)
+)
+@@
+CREATE TRIGGER IF NOT EXISTS baseline_test_no_update BEFORE UPDATE ON baseline_test
+BEGIN SELECT RAISE(ABORT, 'baseline_test records are append-only'); END
+@@
+CREATE TRIGGER IF NOT EXISTS baseline_test_no_delete BEFORE DELETE ON baseline_test
+BEGIN SELECT RAISE(ABORT, 'baseline_test records are append-only'); END
+@@
+
+-- Deployable bank releases (D-11). revision is the release id the bank's /version reports: src- plus the first 12 hex
+-- digits of a SHA-256 over the build inputs, the same id as a source snapshot (data/work/revisions/<revision>).
+-- jar_sha256 names the runnable jar kept in data/work/releases/<jar_sha256>.jar.
+--   VALIDATED: built by the validator from base_revision plus patch_id, in validation_run_id; the only kind deployed.
+--   BACKUP:    the jar that was running before cycle_id deployed (FR-16), restored on rollback.
+CREATE TABLE IF NOT EXISTS release (
+    id                INTEGER PRIMARY KEY,
+    revision          TEXT NOT NULL,
+    jar_sha256        TEXT NOT NULL,
+    origin            TEXT NOT NULL CHECK (origin IN ('VALIDATED','BACKUP')),
+    cycle_id          INTEGER NOT NULL REFERENCES repair_cycle (id),
+    patch_id          INTEGER REFERENCES patch (id),
+    base_revision     TEXT,
+    validation_run_id INTEGER REFERENCES validation_run (id),
+    created_at        TEXT NOT NULL,
+    CHECK ((origin = 'VALIDATED') = (patch_id IS NOT NULL AND base_revision IS NOT NULL AND validation_run_id IS NOT NULL))
+)
+@@
+CREATE TRIGGER IF NOT EXISTS release_no_update BEFORE UPDATE ON release
+BEGIN SELECT RAISE(ABORT, 'release records are append-only'); END
+@@
+CREATE TRIGGER IF NOT EXISTS release_no_delete BEFORE DELETE ON release
+BEGIN SELECT RAISE(ABORT, 'release records are append-only'); END
+@@
+
+-- When a cycle's observation period started (FR-19, D-10): first when the new version answered healthy, and again
+-- after a CORAL restart during observation (D-02). The latest row is the period that counts.
+CREATE TABLE IF NOT EXISTS observation_window (
+    id         INTEGER PRIMARY KEY,
+    cycle_id   INTEGER NOT NULL REFERENCES repair_cycle (id),
+    started_at TEXT NOT NULL,
+    reason     TEXT NOT NULL
+)
+@@
+CREATE TRIGGER IF NOT EXISTS observation_window_no_update BEFORE UPDATE ON observation_window
+BEGIN SELECT RAISE(ABORT, 'observation_window records are append-only'); END
+@@
+CREATE TRIGGER IF NOT EXISTS observation_window_no_delete BEFORE DELETE ON observation_window
+BEGIN SELECT RAISE(ABORT, 'observation_window records are append-only'); END
+@@
+
+-- Operator email addresses for alerts (FR-26, D-16), seeded from .env.
+CREATE TABLE IF NOT EXISTS operator_email (
+    username   TEXT PRIMARY KEY COLLATE NOCASE,  -- an operator's username
+    email      TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+)
+@@
+
+-- One email per operator per alerting status change (FR-26), created in the same transaction as the change.
+-- The unique key and the stored delivery state stop a repeated request or a restart from sending it twice.
+CREATE TABLE IF NOT EXISTS notification (
+    id               INTEGER PRIMARY KEY,
+    cycle_id         INTEGER NOT NULL REFERENCES repair_cycle (id),
+    status_change_id INTEGER NOT NULL REFERENCES status_change (id),
+    recipient        TEXT NOT NULL,
+    subject          TEXT NOT NULL,
+    body             TEXT NOT NULL,
+    state            TEXT NOT NULL CHECK (state IN ('PENDING','SENT','FAILED')),
+    attempts         INTEGER NOT NULL DEFAULT 0,
+    last_error       TEXT,
+    created_at       TEXT NOT NULL,
+    sent_at          TEXT,
+    UNIQUE (status_change_id, recipient)
+)
+@@
+
 -- How far each log source has been read: saved in the same transaction as the evidence it covers.
 -- fingerprint = SHA-256 of the file's first line; a different first line means the file was rotated or replaced.
 CREATE TABLE IF NOT EXISTS ingestion_cursor (

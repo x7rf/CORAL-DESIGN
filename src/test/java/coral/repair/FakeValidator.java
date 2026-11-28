@@ -1,5 +1,10 @@
 package coral.repair;
 
+import coral.deployment.ReleaseStore;
+import coral.sandbox.PatchPaths;
+import coral.sandbox.TargetSource;
+import org.springframework.util.FileSystemUtils;
+
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -106,6 +111,24 @@ public class FakeValidator implements Validator {
         return output -> finish(output, "APPLIED", "SUCCESS", regression(null), catalog(S1_ERROR));
     }
 
+    /** A passing candidate, except that one regression report (two tests) is missing: the rest all pass. */
+    public static Script reportMissing() {
+        return output -> {
+            Run run = finish(output, "APPLIED", "SUCCESS", regression(null), catalog(null));
+            Files.delete(output.resolve("reports").resolve("TEST-1.xml"));
+            return run;
+        };
+    }
+
+    /** A passing candidate whose jar was changed after the harness printed its checksum. */
+    public static Script releaseSwapped() {
+        return output -> {
+            Run run = finish(output, "APPLIED", "SUCCESS", regression(null), catalog(null));
+            Files.writeString(output.resolve("release").resolve("bank.jar"), "a different jar");
+            return run;
+        };
+    }
+
     /** The run is stopped at the stage time limit. */
     public static Script timesOut() {
         return output -> new Run(true, null, "still building");
@@ -129,6 +152,24 @@ public class FakeValidator implements Validator {
         if (catalog != null) {
             summary.append("catalog_test=StatementMonthRolloverTest\n");
         }
+        String console = "done";
+        Path input = output.getParent().resolve("input");
+        if ("APPLIED".equals(patch) && "SUCCESS".equals(build) && Files.isRegularFile(input.resolve("candidate.diff"))) {
+            // What the harness exports for a candidate (D-11): the patched source, its id, and the jar built from it.
+            // The fake cannot apply the diff, so it adds it as a resource, which gives the release its own id.
+            String diff = Files.readString(input.resolve("candidate.diff"));
+            Path source = output.resolve("release").resolve("source");
+            FileSystemUtils.copyRecursively(input.resolve("source"), source);
+            Files.createDirectories(source.resolve("src/main/resources"));
+            Files.writeString(source.resolve("src/main/resources/fake-applied.diff"), diff);
+            String revision = TargetSource.revisionOf(source);
+            Path jar = output.resolve("release").resolve("bank.jar");
+            Files.writeString(jar, "fake jar built from " + revision);
+            String sha = ReleaseStore.sha256(jar);
+            summary.append("changed=").append(String.join(" ", PatchPaths.files(diff))).append('\n');
+            summary.append("release_revision=").append(revision).append("\nrelease_jar_sha256=").append(sha).append('\n');
+            console = "Packaging release " + revision + "\nRELEASE_REVISION=" + revision + "\nRELEASE_JAR_SHA256=" + sha + "\ndone";
+        }
         Files.writeString(output.resolve("summary.properties"), summary.toString());
         int n = 0;
         for (String suite : (regression == null ? "" : regression).split("(?<=</testsuite>)")) {
@@ -139,6 +180,6 @@ public class FakeValidator implements Validator {
         if (catalog != null && regression != null) {
             Files.writeString(output.resolve("reports").resolve("TEST-catalog.xml"), catalog);
         }
-        return new Run(false, null, "done");
+        return new Run(false, null, console);
     }
 }

@@ -52,6 +52,10 @@ class RealValidatorTest {
         @Bean @Primary FakeRepairModel fakeModel() {
             return new FakeRepairModel();
         }
+
+        @Bean @Primary coral.deployment.FakeBank fakeBank() {
+            return coral.deployment.FakeBank.runningSourceFolder(java.nio.file.Path.of("bank"));
+        }
     }
 
     static final String BROKEN = RepairStagesTest.S1_FIX.replace("atDay(1);", "atDay(1)");
@@ -64,6 +68,9 @@ class RealValidatorTest {
     @Autowired ValidationRuns runs;
     @Autowired WorkQueue work;
     @Autowired FakeRepairModel model;
+    @Autowired coral.deployment.Releases releases;
+    @Autowired coral.deployment.ReleaseStore store;
+    @Autowired coral.sandbox.TargetSource source;
 
     @Test
     void knownFaultBaselineRejectedCandidatesAndTheFixInTheRealValidator() {
@@ -79,16 +86,22 @@ class RealValidatorTest {
         List<Run> all = runs.forCycle(id);
         all.forEach(r -> System.out.println("RUN " + r.kind() + " passed=" + r.passed() + " | " + r.summary()));
         assertThat(all).hasSize(4);
-        assertThat(all.get(0).summary()).isEqualTo("build succeeded; regression suite 3 passed, 0 failed, 0 skipped; "
+        assertThat(all.get(0).summary()).isEqualTo("build succeeded; regression suite 6 passed, 0 failed, 0 skipped; "
                 + "StatementMonthRolloverTest: failed as expected (java.time.DateTimeException: Invalid value for MonthOfYear (valid values 1 - 12): 13)");
         assertThat(all.get(1).summary()).isEqualTo("protected file changed: pom.xml, src/test/java/bank/admin/StatementPeriodTest.java");
         assertThat(all.get(2).summary()).isEqualTo("build failed");
         assertThat(all.get(2).output()).contains("StatementService.java:[51,44] ';' expected");
-        assertThat(all.get(3).summary()).isEqualTo("build succeeded; regression suite 3 passed, 0 failed, 0 skipped; StatementMonthRolloverTest: passed");
+        assertThat(all.get(3).summary()).isEqualTo("build succeeded; regression suite 6 passed, 0 failed, 0 skipped; StatementMonthRolloverTest: passed");
         Patch accepted = patches.latestFor(id).orElseThrow();
         assertThat(accepted.attemptNo()).isEqualTo(3);
-        assertThat(patches.eventsFor(accepted.id())).extracting(Patches.PatchEvent::kind).containsExactly("VALIDATION_PASSED");
+        assertThat(patches.eventsFor(accepted.id())).extracting(Patches.PatchEvent::kind).containsExactly("VALIDATION_PASSED", "ACCEPTED");
         assertThat(lifecycle.get(id).status()).isEqualTo(CycleStatus.VALIDATING);
+        // Prompt 06: the real harness exported the release it built before the tests, and CORAL verified and kept it.
+        coral.deployment.Releases.Release release = releases.latestValidated(accepted.id()).orElseThrow();
+        assertThat(release.baseRevision()).isEqualTo(accepted.baseVersion());
+        assertThat(store.has(release.jarSha256())).isTrue();
+        assertThat(source.revision(release.revision()).read("src/main/java/bank/admin/StatementService.java"))
+                .contains("return month.plusMonths(1).atDay(1);");
         assertThat(lifecycle.get(id).failedAttempts()).isEqualTo(2);
     }
 
@@ -118,7 +131,7 @@ class RealValidatorTest {
     private void drive(long cycleId) {
         for (int step = 0; step < 20; step++) {
             Optional<WorkItem> next = work.pendingFor(cycleId);
-            if (next.isEmpty() || !work.claim(next.get().id())) {
+            if (next.isEmpty() || next.get().kind() == coral.worker.WorkKind.DEPLOY || !work.claim(next.get().id())) {
                 return;
             }
             switch (next.get().kind()) {

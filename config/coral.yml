@@ -25,3 +25,19 @@ coral:
     memory: 1536m                  # memory limit for one validator container
     cpus: 2                        # CPU limit for one validator container
     pids: 512                      # process limit for one validator container
+
+  # FR-13 / D-12: a changed class whose name contains one of these words (ignoring case) makes a patch High risk.
+  # Otherwise more than one changed file is Medium, and one file is Low (deployed without approval).
+  risk:
+    money-class-names: [Account, Balance, Transfer, Payment]
+
+  # Deployment, observation and rollback (FR-15 to FR-20, D-04, D-11).
+  deployment:
+    bank-label: coral.target=bank   # the Docker label on the bank's container (compose.yaml)
+    verify-checks: 3                # consecutive healthy checks that verify a rollback (D-04)
+    poll-interval: 1s               # how often the deployment in progress is looked at
+
+  # Alert emails (FR-26, D-16). Compose sends them to Mailpit (web inbox on http://localhost:8025).
+  notifications:
+    base-url: http://localhost:8080   # links in emails point to the Cycle History page here
+    from: coral@localhost

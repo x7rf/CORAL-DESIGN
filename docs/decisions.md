@@ -94,6 +94,13 @@ Each point ends with one of two labels:
 
   We do not build resume logic.
 
+**Update (Prompt 06).** Built as proposed, with one addition.
+- A repair stage interrupted by a restart is closed and recorded as one failed attempt in the same transaction, so a second restart cannot count it again. The usual attempt limit applies (for Validating, back to Repairing).
+- A stage that had already made its status change before the stop is not counted.
+- A restart during Deploying rolls back; during an interrupted rollback, the saved jar is restored again; during Observing, a new observation window starts at the restart.
+- *Added:* a queued deployment that was interrupted before the bank was touched (for example during a D-03 re-validation) keeps its place in the queue and is not counted, because nothing changed on the bank.
+- Validator containers left by an interrupted run are removed when CORAL starts.
+
 **Label:** Team assumption.
 
 ### D-03 · A queued patch that was validated against an older release
@@ -121,6 +128,12 @@ Each point ends with one of two labels:
   - *A Low-risk patch* (status Validating) records a failed attempt and goes back to Repairing. Gemini then writes a new patch against the current release.
   - *An approved patch* (status Awaiting Approval) becomes Unresolved, and the operator gets an email saying "approved patch no longer valid on the current release". An approval cannot carry over to a different patch, and FR-22 forbids returning to Repairing.
 
+**Update (Prompt 06).** Built as follows. The changes from the proposal are marked *changed*.
+- *Changed:* there is no git repository. A release is identified by its release id (D-11), and "rebasing" means the harness applies the **same diff text** to a clean copy of the running release, matching each hunk by its text.
+- The re-validation is a full validation: protected files, the release build, every baseline test and the targeted test. Its result is a new validation run on the same patch, and a pass records a new release built on the running one.
+- The same reviewed change means the same patch record (append-only, so the same diff) changing the same files. If the diff now changes other files, the re-validation fails.
+- On failure: a Low-risk patch is one failed attempt (back to Repairing, and the next patch is written against the running release); an approved patch becomes Unresolved with "approved patch no longer valid on the current release", and every operator is emailed.
+
 **Label:** Team assumption.
 
 ### D-04 · Reporting a rollback that cannot be verified
@@ -147,6 +160,11 @@ Each point ends with one of two labels:
   - pauses automatic deployment, logged as done by `system`, so nothing deploys onto an unknown state. An operator resumes after fixing the bank by hand.
 - **Rejected alternative.** Marking the cycle Unresolved would hide that a rollback happened, and it would split the rollback metric across two statuses.
 
+**Provisional behaviour as built (Prompt 06, scenario S7b).** CORAL implements the proposal above until the team decides:
+- Verified: `/version` equals the saved release and the last 3 health checks (`coral.deployment.verify-checks`) passed, within one stage time limit of `ROLLBACK_STARTED`.
+- Unverified: Rolled Back with `ROLLBACK_UNVERIFIED` and its reason, a red "Rollback not verified" flag on the list and the history page, deployment paused by `system`, and an email whose subject starts with "ACTION NEEDED: rollback not verified". A restore that errors (for example the bank does not start) is unverified at once; otherwise CORAL waits until the time limit.
+- Switching to Unresolved instead, or not pausing, would be a change in `ReleaseManager.unverified` only.
+
 **Label:** Needs team decision. Choose between Rolled Back with a flag and Unresolved. Also decide whether the system may pause deployment itself, since FR-18 mentions only the operator.
 
 ### D-05 · v14 has no "Queued" status
@@ -162,6 +180,8 @@ Each point ends with one of two labels:
 - **Queue table.** A separate table holds the queue: cycle, patch and enqueue time. It is stored in the database, so it survives restarts.
 - **Dashboard.** The cycle list shows a "Queued #n" badge.
 - **Order.** The queue is first in, first out, by enqueue time. A Low-risk patch joins when it is accepted; a Medium- or High-risk patch joins when it is approved.
+
+**Update (Prompt 06).** *Changed:* the queue is the set of pending `DEPLOY` work items, oldest first, rather than a separate table; each item belongs to one cycle and the patch is the cycle's latest, which the approval names. "Queued #n" is shown next to the status on the list and the history page.
 
 **Label:** Team assumption.
 
@@ -274,6 +294,8 @@ Each point ends with one of two labels:
 - **Demo traffic.** During observation, the scenario runner repeats the triggering request every 20 s.
 - **Other evidence.** Evidence of a different type during observation opens its own cycle and does not roll this one back. Only a failed health check rolls this cycle back.
 
+**Update (Prompt 06).** Built as proposed. Observation starts when the new release first answers healthy on `/health` with the expected `/version`. Health checks are dated when they are sent, so a slow check sent before that moment never counts against the new release. Healed needs the whole period with only healthy checks (at least one per interval) and no evidence of the same fault logged after the start.
+
 **Label:** Team assumption.
 
 ### D-11 · Version identity, backup and deployment mechanics
@@ -302,6 +324,13 @@ Each point ends with one of two labels:
 
   The class diagram's `Deployment` object is built from these events.
 - **Reading the running version.** CORAL always reads the running version from `/version` and never caches it. That way, the scenario runner's reset can use the same jar-switch mechanism without confusing CORAL.
+
+**Update (Prompt 06).** Built as follows. The changes from the proposal are marked *changed*.
+- *Changed:* **version** is the release id `src-` plus 12 hex digits of a SHA-256 over the bank's build inputs (`pom.xml`, Maven Wrapper, `src/`), not a git SHA. It is the same id as Prompt 05's source revisions. `bank/release-id.sh` writes it into the image at build time; the validator computes it for each candidate; CORAL computes it in `TargetSource.revisionOf`. A test checks that the script and CORAL agree.
+- `/version` (public) returns `{"version", "jarSha256"}`, read at the bank's startup. CORAL reads it whenever it needs the running release and never caches it; diagnoses and patches are made against the running release's source.
+- *Changed:* **artifact.** The validator builds the jar before any candidate code runs, prints its release id and checksum, and exports the source and jar; CORAL checks both against the printed values and keeps the jar as `data/work/releases/<sha256>.jar` and the source as `data/work/revisions/<release id>`. The `release` table links release id, jar checksum, patch, base release and validation run.
+- *Changed:* **deploy.** CORAL stops the container labelled `coral.target=bank`, copies the jar and release id in with `docker cp`, and starts it. The database is the separate `bank-db` service and volume. Recreating the container returns it to the image's release.
+- **Backup.** CORAL reads `/version`, keeps the running jar (checked against `jarSha256`) and records `BACKUP_SAVED` before `DEPLOY_STARTED`.
 
 **Label:** Team assumption.
 
@@ -447,6 +476,8 @@ Each point ends with one of two labels:
 - **Mail service.** For the demo, mail goes to Mailpit, which is free, runs in Docker and has a web inbox. Real SMTP is a configuration switch.
 - **Access.** Only the login page and its static files work without a session. Everything else needs one, including the approve and reject endpoints.
 
+**Update (Prompt 06).** `CORAL_FIRST_OPERATOR_EMAIL` sets the first operator's address at every start. Alerts are written in the same transaction as the status change, one per operator and status change (a unique key), and sent by a separate loop that records the result, so a repeated request or a restart does not send one twice. Mailpit runs in Compose (web inbox on port 8025).
+
 **Label:** Team assumption.
 
 ### D-17 · Configuration values
@@ -497,6 +528,8 @@ Each point ends with one of two labels:
 - **In scope.** Faults that show up as logged errors or unhandled exceptions in the synthetic Banking System.
 - **"Controlled deployment".** This means one deployment at a time, then observation, then rollback if needed. There is no canary deployment.
 - **Ground truth.** The expected class and method for each scenario go in `scenarios/ground-truth.yml`. This file is never sent to Gemini and is not part of the catalogue.
+
+**Update (Prompt 06).** *Changed:* the demo flags are one-shot files rather than `coral.yml` keys, so a scenario needs no restart: `data/demo/fail-next-deploy` and `data/demo/fail-next-restore` in CORAL's volume (`scripts/release-check.py flag …`). Each is removed when used and recorded as `DEMO_FLAG_USED`. New keys: `coral.risk.money-class-names`, `coral.deployment.*` (bank label, `verify-checks`, poll interval) and `coral.notifications.*` (link base URL, sender). `coral.repair.model` is `gemini` by default; `scripted` uses the reproducible test patches in `scenarios/test-patches` for deterministic release checks.
 
 **Label:** Team assumption.
 

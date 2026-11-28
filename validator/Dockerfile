@@ -4,7 +4,7 @@
 # needs is inside the image:
 #   - PostgreSQL 16, the bank's database version, started inside the container for the regression suite;
 #   - a JDK 21 and Maven with every dependency of the bank's build cached, so Maven runs offline;
-#   - the trusted harness (validate.sh, ApplyPatch.java).
+#   - the trusted harness (validate.sh, ApplyPatch.java) and the bank's release-id.sh.
 # Build context: bank/ (for the dependency cache); the harness comes from the "harness" context (validator/).
 FROM eclipse-temurin:21-jdk AS jdk
 
@@ -26,7 +26,9 @@ USER root
 RUN ln -s "$(dirname "$(dirname "$(find /home/validator/.m2/wrapper -path '*/bin/mvn' -type f | head -1)")")" /opt/maven \
  && rm -rf /home/validator/warm
 COPY --from=harness validate.sh ApplyPatch.java /opt/validator/
-RUN chmod 755 /opt/validator/validate.sh && chmod 644 /opt/validator/ApplyPatch.java
+# The bank's release id script (bank/release-id.sh), so a candidate's release gets the id its /version will report.
+COPY release-id.sh /opt/validator/release-id.sh
+RUN chmod 755 /opt/validator/validate.sh /opt/validator/release-id.sh && chmod 644 /opt/validator/ApplyPatch.java
 
 USER validator
 WORKDIR /home/validator

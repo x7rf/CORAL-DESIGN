@@ -91,12 +91,12 @@ public class RepairCycleRepository {
                 .update() == 1;
     }
 
-    public void insertStatusChange(long cycleId, CycleStatus from, CycleStatus to, String actor, Instant at, String note) {
-        jdbc.sql("""
+    public long insertStatusChange(long cycleId, CycleStatus from, CycleStatus to, String actor, Instant at, String note) {
+        return jdbc.sql("""
                 INSERT INTO status_change (cycle_id, from_status, to_status, changed_by, changed_at, note)
-                VALUES (?, ?, ?, ?, ?, ?)""")
+                VALUES (?, ?, ?, ?, ?, ?) RETURNING id""")
                 .params(cycleId, from == null ? null : from.name(), to.name(), actor, at.toString(), note)
-                .update();
+                .query(Long.class).single();
     }
 
     /** FR-23 history, newest first. */

@@ -41,7 +41,9 @@
             <td class="c-main"><a class="row-link" th:href="@{/cycles/{id}(id=${c.id})}"><span class="c-id" th:text="|#${c.id}|">#1</span><span class="c-title" th:text="${c.title}">title</span></a></td>
             <td class="c-type"><span class="ptype" th:text="${c.problemType}">TYPE</span></td>
             <td class="c-risk"><span th:replace="~{fragments/layout :: riskChip(${c.riskLevel})}"></span><span class="subtle" th:if="${c.riskLevel == null}">Not classified<span class="sr-only"> yet</span></span></td>
-            <td class="c-status"><span th:replace="~{fragments/layout :: statusChip(${c.status})}"></span></td>
+            <td class="c-status"><span th:replace="~{fragments/layout :: statusChip(${c.status})}"></span>
+              <span class="chip" th:if="${queued.containsKey(c.id)}"><svg th:replace="~{fragments/layout :: iconSm('clock')}"></svg>Queued #<th:block th:text="${queued.get(c.id)}">1</th:block></span>
+              <span class="chip flag-danger" data-tone="danger" th:if="${unverified.contains(c.id)}"><svg th:replace="~{fragments/layout :: iconSm('alert-circle')}"></svg>Rollback not verified</span></td>
             <td class="c-when"><span class="sr-only">Last update </span><time th:datetime="${@display.iso(c.updatedAt)}" th:text="${@display.time(c.updatedAt)}">00:00:00</time></td>
             <td class="c-go"><svg th:replace="~{fragments/layout :: icon('chevron-right')}"></svg></td>
           </tr>

@@ -1,5 +1,12 @@
 package coral.repair;
 
+import java.nio.file.Path;
+import coral.deployment.FakeBank;
+import coral.deployment.ReleaseStore;
+import coral.deployment.Releases;
+import coral.lifecycle.RiskLevel;
+import coral.sandbox.BaselineTests;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
@@ -63,6 +70,10 @@ class RepairStagesTest {
         @Bean @Primary FakeValidator fakeValidator() {
             return new FakeValidator();
         }
+
+        @Bean @Primary FakeBank fakeBank() {
+            return FakeBank.runningSourceFolder(Path.of("bank"));
+        }
     }
 
     static final String S1_DIAGNOSIS = """
@@ -101,6 +112,9 @@ class RepairStagesTest {
     @Autowired FakeValidator validator;
     @Autowired TargetSource source;
     @Autowired RepairCycleRepository cycles;
+    @Autowired BaselineTests baselineTests;
+    @Autowired Releases releases;
+    @Autowired ReleaseStore store;
 
     @BeforeEach
     void reset() {
@@ -148,9 +162,21 @@ class RepairStagesTest {
         assertThat(candidate.patchId()).isEqualTo(patch.id());
         assertThat(candidate.build()).isEqualTo("SUCCESS");
         assertThat(candidate.catalogTest()).isEqualTo("StatementMonthRolloverTest: passed");
-        assertThat(patches.eventsFor(patch.id())).extracting(Patches.PatchEvent::kind).containsExactly("VALIDATION_PASSED");
-        assertThat(audit.forCycle(id)).extracting(AuditLog.Event::action).contains("PATCH_VALIDATED");
-        assertThat(work.pendingFor(id)).isEmpty();
+        assertThat(patches.eventsFor(patch.id())).extracting(Patches.PatchEvent::kind).containsExactly("VALIDATION_PASSED", "ACCEPTED");
+        assertThat(audit.forCycle(id)).extracting(AuditLog.Event::action).contains("PATCH_VALIDATED", "DEPLOYMENT_QUEUED");
+
+        // Prompt 06: the baseline's tests are the expected set, the release is kept, and the risk comes from the diff.
+        assertThat(baselineTests.expectedFor(id)).containsExactly("bank.admin.AdminWebTest#administers",
+                "bank.admin.StatementPeriodTest#june", "bank.admin.StatementPeriodTest#february");
+        Releases.Release release = releases.latestValidated(patch.id()).orElseThrow();
+        assertThat(release.baseRevision()).isEqualTo(patch.baseVersion());
+        assertThat(release.revision()).matches("src-[0-9a-f]{12}").isNotEqualTo(patch.baseVersion());
+        assertThat(release.validationRunId()).isEqualTo(candidate.id());
+        assertThat(store.has(release.jarSha256())).isTrue();
+        assertThat(source.revision(release.revision()).exists("src/main/resources/fake-applied.diff")).isTrue();
+        assertThat(lifecycle.get(id).riskLevel()).isEqualTo(RiskLevel.LOW);
+        assertThat(patches.eventsFor(patch.id()).getLast().detail()).isEqualTo("Low: one file changed (StatementService) and no money class");
+        assertThat(work.pendingFor(id)).get().extracting(WorkItem::kind).as("Low risk: eligible at once").isEqualTo(WorkKind.DEPLOY);
 
         // The validator got a clean copy each time, the targeted test after the patch, never Gemini.
         assertThat(validator.jobs).containsExactly(
@@ -197,7 +223,9 @@ class RepairStagesTest {
 
         drive(id);
 
-        assertThat(lifecycle.get(id).status()).isEqualTo(CycleStatus.VALIDATING);
+        assertThat(lifecycle.get(id).status()).as("Unmatched is High risk").isEqualTo(CycleStatus.AWAITING_APPROVAL);
+        assertThat(lifecycle.get(id).riskLevel()).isEqualTo(RiskLevel.HIGH);
+        assertThat(cycles.history(id).getFirst().note()).startsWith("High: the fault is Unmatched");
         assertThat(runs.forCycle(id)).hasSize(2).allSatisfy(r -> {
             assertThat(r.passed()).isTrue();
             assertThat(r.catalogTest()).isEqualTo("not applicable: no catalogue test for an Unmatched problem");
@@ -313,6 +341,38 @@ class RepairStagesTest {
     }
 
     @Test
+    void aCandidateIsRejectedWhenOneExpectedReportIsMissingEvenIfEveryOtherTestPasses() {
+        long id = s1Cycle();
+        model.then(S1_DIAGNOSIS, S1_FIX, S1_FIX);
+        validator.then(FakeValidator.knownBaseline(), FakeValidator.reportMissing(), FakeValidator.candidatePasses());
+
+        drive(id);
+
+        Run missing = runs.forCycle(id).get(1);
+        assertThat(missing.passed()).isFalse();
+        assertThat(missing.regression()).isEqualTo("1 passed, 0 failed, 0 skipped; 2 expected tests did not run");
+        assertThat(missing.summary()).startsWith("regression suite 1 passed, 0 failed, 0 skipped; 2 expected tests did not run "
+                + "(bank.admin.StatementPeriodTest#june, bank.admin.StatementPeriodTest#february)");
+        assertThat(model.requests.get(2).text()).contains("These regression tests did not run: bank.admin.StatementPeriodTest#june");
+        assertThat(lifecycle.get(id).failedAttempts()).isEqualTo(1);
+        assertThat(runs.forCycle(id).get(2).passed()).isTrue();
+    }
+
+    @Test
+    void aCandidateWhoseJarChangedAfterTheBuildIsRejected() {
+        long id = s1Cycle();
+        model.then(S1_DIAGNOSIS, S1_FIX);
+        validator.then(FakeValidator.knownBaseline(), FakeValidator.releaseSwapped());
+
+        drive(id);
+
+        Run swapped = runs.forCycle(id).get(1);
+        assertThat(swapped.passed()).isFalse();
+        assertThat(swapped.summary()).startsWith("release not verified: the release jar's SHA-256 is");
+        assertThat(releases.latestValidated(patches.latestFor(id).orElseThrow().id())).isEmpty();
+    }
+
+    @Test
     void theWorkerRunsTheFourStagesWhenTheModelIsConfigured() {
         assertThat(worker.handledKinds()).contains(WorkKind.ANALYZE, WorkKind.BASELINE, WorkKind.GENERATE_PATCH, WorkKind.VALIDATE);
     }
@@ -323,8 +383,8 @@ class RepairStagesTest {
     private void drive(long cycleId) {
         for (int step = 0; step < 20; step++) {
             Optional<WorkItem> next = work.pendingFor(cycleId);
-            if (next.isEmpty() || !work.claim(next.get().id())) {
-                return;
+            if (next.isEmpty() || next.get().kind() == WorkKind.DEPLOY || !work.claim(next.get().id())) {
+                return; // deployment belongs to the release manager
             }
             switch (next.get().kind()) {
                 case ANALYZE -> repair.analyze(cycleId);

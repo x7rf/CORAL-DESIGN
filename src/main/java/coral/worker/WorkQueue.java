@@ -67,10 +67,6 @@ public class WorkQueue {
                 .query(WorkQueue::item).list();
     }
 
-    public boolean deploymentRunning() {
-        return jdbc.sql("SELECT count(*) FROM work_item WHERE state = 'RUNNING' AND kind = 'DEPLOY'").query(Long.class).single() > 0;
-    }
-
     /** Atomically takes a pending item; false if someone else took it first. */
     public boolean claim(long id) {
         return jdbc.sql("UPDATE work_item SET state = 'RUNNING', claimed_at = ? WHERE id = ? AND state = 'PENDING'")
@@ -90,27 +86,27 @@ public class WorkQueue {
                 .update();
     }
 
-    /**
-     * Items left RUNNING by a stopped JVM go back to PENDING, unless the cycle already has newer pending
-     * work (the stage finished its status change before the stop); those are closed as CANCELLED.
-     * Returns the items put back in the queue.
-     */
-    public List<WorkItem> recoverInterrupted() {
-        List<WorkItem> running = jdbc.sql("SELECT * FROM work_item WHERE state = 'RUNNING' ORDER BY id").query(WorkQueue::item).list();
-        List<WorkItem> requeued = new java.util.ArrayList<>();
-        for (WorkItem item : running) {
-            if (pendingFor(item.cycleId()).isPresent()) {
-                jdbc.sql("UPDATE work_item SET state = 'CANCELLED', finished_at = ?, last_error = ? WHERE id = ?")
-                        .params(clock.instant().toString(), "interrupted by a restart; newer work already queued", item.id())
-                        .update();
-                continue;
-            }
-            jdbc.sql("UPDATE work_item SET state = 'PENDING', claimed_at = NULL, recoveries = recoveries + 1 WHERE id = ?")
-                    .param(item.id())
-                    .update();
-            requeued.add(item);
+    /** Items left RUNNING (by a stopped JVM, when called at startup), oldest first. */
+    public List<WorkItem> running(Collection<WorkKind> kinds) {
+        if (kinds.isEmpty()) {
+            return List.of();
         }
-        return requeued;
+        String in = String.join(",", kinds.stream().map(k -> "'" + k.name() + "'").toList());
+        return jdbc.sql("SELECT * FROM work_item WHERE state = 'RUNNING' AND kind IN (" + in + ") ORDER BY id")
+                .query(WorkQueue::item).list();
+    }
+
+    /** Puts a running item back in the queue at its old place (its creation time is kept). */
+    public boolean requeue(long id, String note) {
+        return jdbc.sql("UPDATE work_item SET state = 'PENDING', claimed_at = NULL, recoveries = recoveries + 1, last_error = ? "
+                        + "WHERE id = ? AND state = 'RUNNING'")
+                .params(note, id).update() == 1;
+    }
+
+    /** Closes a running item that will not be repeated, with the reason. */
+    public void close(long id, String state, String note) {
+        jdbc.sql("UPDATE work_item SET state = ?, finished_at = ?, last_error = ? WHERE id = ? AND state = 'RUNNING'")
+                .params(state, clock.instant().toString(), note, id).update();
     }
 
     public Optional<WorkItem> find(long id) {
