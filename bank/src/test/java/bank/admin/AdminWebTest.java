@@ -129,6 +129,7 @@ class AdminWebTest {
         assertThat(browser.get(firstAccount + "statements/2026-13/").statusCode()).isEqualTo(404);
         assertThat(browser.get(firstAccount + "statements/june/").statusCode()).isEqualTo(404);
         assertThat(body(browser.get("/health"))).contains("\"status\":\"UP\"");
+        assertThat(body(browser.get("/transfers/fee/?amount=300.00"))).contains("Transfer fee", "SAR 300.00", "SAR 1.00");
         String today = LocalDate.now(ZoneId.of("Asia/Riyadh")).toString();
         for (String term : new String[]{reference, resultPath.split("/")[2], firstNumber, secondNumber, "Faisal Example"}) {
             assertThat(body(browser.get("/transactions/?q=" + encode(term)

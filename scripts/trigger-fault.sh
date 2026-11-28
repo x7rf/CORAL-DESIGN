@@ -2,6 +2,7 @@
 # Sends one repeatable request to the Banking System and prints what it sent.
 #
 #   scripts/trigger-fault.sh s1        known fault: December statement (STATEMENT_MONTH_ROLLOVER)
+#   scripts/trigger-fault.sh s2        known fault, money class: transfer fee of SAR 100.00 (TRANSFER_FEE_DIVISION)
 #   scripts/trigger-fault.sh s3        unhandled error outside the catalogue: top-customers report (Unmatched)
 #   scripts/trigger-fault.sh ordinary  a normal November statement: one INFO log line, no cycle
 #
@@ -20,7 +21,7 @@ from_env_file() {
 EMAIL=${BANK_DEMO_ADMIN_EMAIL:-$(from_env_file BANK_DEMO_ADMIN_EMAIL)}
 PASSWORD=${BANK_DEMO_ADMIN_PASSWORD:-$(from_env_file BANK_DEMO_ADMIN_PASSWORD)}
 
-case "$scenario" in s1|s3|ordinary) ;; *) echo "Usage: $0 s1|s3|ordinary" >&2; exit 2 ;; esac
+case "$scenario" in s1|s2|s3|ordinary) ;; *) echo "Usage: $0 s1|s2|s3|ordinary" >&2; exit 2 ;; esac
 if [[ -z "$EMAIL" || -z "$PASSWORD" ]]; then
   echo "Set BANK_DEMO_ADMIN_EMAIL and BANK_DEMO_ADMIN_PASSWORD in .env first." >&2
   exit 2
@@ -41,10 +42,11 @@ fi
 account_id=$(get "$BANK_URL/accounts/?q=$ACCOUNT" | sed -n 's|.*href="/accounts/\([0-9][0-9]*\)/".*|\1|p' | head -1)
 case "$scenario" in
   s1) path="/accounts/$account_id/statements/2026-12/" ;;
+  s2) path="/transfers/fee/?amount=100.00" ;;
   s3) path="/reports/top-customers/" ;;
   ordinary) path="/accounts/$account_id/statements/2026-11/" ;;
 esac
-if [[ "$scenario" != s3 && -z "$account_id" ]]; then
+if [[ "$scenario" != s2 && "$scenario" != s3 && -z "$account_id" ]]; then
   echo "Account $ACCOUNT was not found in the bank." >&2
   exit 1
 fi

@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: authenticated(~{::content})}">
+<th:block th:fragment="content">
+  <a class="back-link" href="/transactions/">Transactions</a>
+  <div class="page-header"><div><h1>Transfer fee</h1><p class="page-description">The fee charged for a transfer of a given amount.</p></div></div>
+  <section class="panel detail-panel">
+    <dl class="details-list">
+      <div><dt>Transfer amount</dt><dd th:text="${@bank.money(amount)}"></dd></div>
+      <div><dt>Fee</dt><dd th:text="${@bank.money(fee)}"></dd></div>
+    </dl>
+  </section>
+</th:block>
+</html>

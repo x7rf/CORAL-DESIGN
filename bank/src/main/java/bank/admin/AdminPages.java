@@ -183,6 +183,15 @@ class AdminPages {
         return display(model, "dashboard", "Top customers", "top-customers");
     }
 
+    /** The fee for a transfer of the given amount (CORAL scenario S2 plants its fault in TransferService.fee). */
+    @GetMapping("/transfers/fee/")
+    String transferFee(@RequestParam(defaultValue = "100.00") String amount, Model model) {
+        BigDecimal value = Input.amount(amount, false);
+        model.addAttribute("amount", value);
+        model.addAttribute("fee", TransferService.fee(value));
+        return display(model, "transactions", "Transfer fee", "fee");
+    }
+
     @RequestMapping(value = "/accounts/new/", method = {RequestMethod.GET, RequestMethod.POST})
     String openAccount(@RequestParam Map<String, String> params, HttpServletRequest request,
                        @AuthenticationPrincipal Administrators.Staff staff, Model model, RedirectAttributes redirect) {

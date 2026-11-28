@@ -15,11 +15,17 @@ class ProblemCatalogueTest {
     private static final Path REPO_CATALOGUE = Path.of("catalogue", "problem-types.yml");
 
     @Test
-    void theRepositoryCatalogueHasTheS1EntryWithItsRuleAndTargetedTest() {
+    void theRepositoryCatalogueHasTheS1AndS2EntriesWithTheirRulesAndTargetedTests() {
         ProblemCatalogue catalogue = new ProblemCatalogue(REPO_CATALOGUE);
 
-        assertThat(catalogue.types()).extracting(ProblemCatalogue.ProblemType::name).containsExactly("STATEMENT_MONTH_ROLLOVER");
-        assertThat(catalogue.types().getFirst().test()).isEqualTo("StatementMonthRolloverTest");
+        assertThat(catalogue.types()).extracting(ProblemCatalogue.ProblemType::name)
+                .containsExactly("STATEMENT_MONTH_ROLLOVER", "TRANSFER_FEE_DIVISION");
+        assertThat(catalogue.types()).extracting(ProblemCatalogue.ProblemType::test)
+                .containsExactly("StatementMonthRolloverTest", "TransferFeeDivisionTest");
+        assertThat(catalogue.match("java.lang.ArithmeticException: Non-terminating decimal expansion; no exact representable "
+                + "decimal result.\n\tat bank.admin.TransferService.fee(TransferService.java:16)"))
+                .map(ProblemCatalogue.ProblemType::name).contains("TRANSFER_FEE_DIVISION");
+        assertThat(catalogue.match("java.lang.ArithmeticException: / by zero")).isEmpty();
         assertThat(catalogue.match(BankLog.S1_MESSAGE + "\n" + BankLog.S1_TRACE)).map(ProblemCatalogue.ProblemType::name)
                 .contains("STATEMENT_MONTH_ROLLOVER");
         assertThat(catalogue.match("java.lang.IndexOutOfBoundsException: toIndex = 5")).isEmpty();

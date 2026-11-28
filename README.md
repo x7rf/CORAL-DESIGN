@@ -21,7 +21,8 @@ It is a graduation project built by a team of three.
 | Prompt 06 | A real release of the Banking System:<br>• *Review:* risk from the validated diff, the operator's decision bound to the patch reviewed, with the risk reason, diff and test results on one page.<br>• *Release:* a FIFO deployment queue with pause; the bank's `/version`; the exact jar built from the validated source, with the running jar saved first.<br>• *Outcome:* Healed after the full observation period, or Rolled Back with the restore verified (or flagged), and email to every operator through Mailpit. |
 
 | Prompt 07 | The operator interface: Cycle History opens with what failed, the proposed change, the test result and the action needed; Overview, Repair Cycles and Sign in in Light, Dark and System themes; live status that marks a stale review. |
-| **Prompt 08** | **This build.** The operator experience, verified: corrected approval wording (approval queues the patch for automatic deployment; a paused queue says the patch waits), a browser test suite ([`ui-tests/`](ui-tests/), `scripts/ui-tests.sh`), an accessibility scan of the four screens, `scripts/add-operator.sh`, and a [teammate walkthrough](docs/teammate-walkthrough.md). |
+| Prompt 08 | The operator experience, verified: corrected approval wording (approval queues the patch for automatic deployment; a paused queue says the patch waits), a browser test suite ([`ui-tests/`](ui-tests/), `scripts/ui-tests.sh`), an accessibility scan of the four screens, `scripts/add-operator.sh`, and a [teammate walkthrough](docs/teammate-walkthrough.md). |
+| **Prompt 09** | **This build.** Repair reliability, evaluated: the S2 transfer-fee fault (High risk, money class) and S4 (a fault that cannot be reproduced), a scenario runner for S1 → S4 → S2 → S3 → S5 → S6 → S7 → S7b, and the six metrics from a recorded run: [`docs/evaluation.md`](docs/evaluation.md). All 16 scripted cycles ended as expected; the live Gemini run is still to do. |
 
 See [Review, deploy and roll back](#review-deploy-and-roll-back) for how a validated patch reaches the bank.
 
@@ -194,7 +195,7 @@ scripts/release-check.py flag fail-next-restore    # S7b: with the above, the re
 
 ### Release scenarios without Gemini
 
-When the Gemini service is unavailable, set `CORAL_REPAIR_MODEL=scripted` in `.env` and restart `coral`. CORAL then answers diagnosis and patch requests from the reproducible test patches in [`scenarios/test-patches`](scenarios/test-patches/README.md) (S1 and S3). Everything else is real: the checks on the diagnosis, the isolated validator, risk, approval, deployment, observation and rollback. Cycles show *Scripted test patch, not Gemini*. Remove the line to go back to Gemini.
+When the Gemini service is unavailable, set `CORAL_REPAIR_MODEL=scripted` in `.env` and restart `coral`. CORAL then answers diagnosis and patch requests from the reproducible test patches in [`scenarios/test-patches`](scenarios/test-patches/README.md) (S1, S2 and S3). Everything else is real: the checks on the diagnosis, the isolated validator, risk, approval, deployment, observation and rollback. Cycles show *Scripted test patch, not Gemini*. Remove the line to go back to Gemini.
 
 [`scripts/release-check.py`](scripts/release-check.py) drives and inspects a run:
 
@@ -231,6 +232,7 @@ With the stack running and `.env` filled in, from the repository root:
    - *Detected N s after the first log entry*. NFR-02 allows one health-check interval.
 
 **Other inputs**
+- `scripts/trigger-fault.sh s2` opens a `TRANSFER_FEE_DIVISION` cycle from the transfer-fee page; its patch changes `TransferService`, a money class, so it is High risk.
 - `scripts/trigger-fault.sh s3` opens an **Unmatched** cycle from the top-customers report.
 - `scripts/trigger-fault.sh ordinary` adds a plain `INFO` evidence line and opens no cycle.
 - Repeating `s1` while the cycle is unfinished adds evidence to the same cycle.
@@ -347,6 +349,8 @@ scripts/                              trigger-fault.sh, baseline-check.sh, set-g
                                       ui-tests.sh (browser tests)
 ui-tests/                             Playwright and axe browser tests of the operator interface
 scenarios/test-patches/               reproducible test patches for CORAL_REPAIR_MODEL=scripted
+scenarios/run.py, evaluate.py         the evaluation: scenario runner and metrics (docs/evaluation.md)
+scenarios/ground-truth.csv, results/  each scenario's expected cause and outcome; recorded runs
 src/main/java/coral/
   config/      settings (CoralProperties), security, scheduling
   auth/        operators, BCrypt hashing, first-operator bootstrap

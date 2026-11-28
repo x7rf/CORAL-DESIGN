@@ -1,0 +1,9 @@
+scenario,trigger,problem_type,faulty_class,faulty_method,risk,decision,expected_final,induced_rollback,description
+S1,s1,STATEMENT_MONTH_ROLLOVER,bank.admin.StatementService,periodEnd,LOW,,HEALED,no,Known fault and Low risk: the December statement asks for month 13
+S4,s4-log-line,STATEMENT_MONTH_ROLLOVER,bank.admin.StatementService,periodEnd,,,UNRESOLVED,no,Straight after S1 with no reset: a matching log line on code that is already fixed; the baseline cannot reproduce it
+S2,s2,TRANSFER_FEE_DIVISION,bank.admin.TransferService,fee,HIGH,approve,HEALED,no,Known fault and High risk: the transfer fee divides a BigDecimal by 3 without rounding
+S3,s3,UNMATCHED,bank.admin.ReportService,topCustomers,HIGH,approve,HEALED,no,Unmatched: the top-customers report takes five customers when the bank has three
+S5,s2,TRANSFER_FEE_DIVISION,bank.admin.TransferService,fee,HIGH,reject,UNRESOLVED,no,The S2 fault; the operator rejects the patch with a reason
+S6,s1,STATEMENT_MONTH_ROLLOVER,bank.admin.StatementService,periodEnd,LOW,,ROLLED_BACK,yes,The S1 fault; the demo health switch fails health checks while the cycle is Observing
+S7,s1,STATEMENT_MONTH_ROLLOVER,bank.admin.StatementService,periodEnd,LOW,,ROLLED_BACK,yes,The S1 fault; the demo flag fail-next-deploy makes the bank restart fail
+S7b,s1,STATEMENT_MONTH_ROLLOVER,bank.admin.StatementService,periodEnd,LOW,,ROLLED_BACK,yes,As S7 and fail-next-restore: the restore fails too and the rollback is flagged not verified

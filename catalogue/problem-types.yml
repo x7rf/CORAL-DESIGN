@@ -10,3 +10,7 @@
 - name: STATEMENT_MONTH_ROLLOVER
   detectionRule: 'java\.time\.DateTimeException: Invalid value for MonthOfYear.*: 13'
   test: StatementMonthRolloverTest
+
+- name: TRANSFER_FEE_DIVISION
+  detectionRule: 'java\.lang\.ArithmeticException: Non-terminating decimal expansion'
+  test: TransferFeeDivisionTest

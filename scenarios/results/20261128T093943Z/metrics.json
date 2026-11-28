@@ -1,0 +1,79 @@
+{
+  "cycles": 16,
+  "models": [
+    "scripted test patches (not Gemini)"
+  ],
+  "as_expected": 16,
+  "detection_rate": [
+    16,
+    16
+  ],
+  "detection_s": {
+    "n": 16,
+    "min": 0.051,
+    "median": 0.489,
+    "max": 0.892
+  },
+  "localization_accuracy": [
+    16,
+    16
+  ],
+  "patch_success_rate": [
+    14,
+    14
+  ],
+  "regression_rate_all": [
+    6,
+    12
+  ],
+  "regression_rate_not_induced": [
+    0,
+    6
+  ],
+  "recovery_s": {
+    "n": 6,
+    "min": 165.5,
+    "median": 175.6,
+    "max": 190.2
+  },
+  "recovery_sample": 6,
+  "rollback_success_rate": [
+    4,
+    6
+  ],
+  "induced_rollbacks": 6,
+  "unresolved": [
+    2,
+    5,
+    10,
+    13
+  ],
+  "memory": {
+    "samples": 434,
+    "peak_total_mib": 1267.0,
+    "peak_total_with_validator_mib": 1267.0,
+    "peak_by_container_mib": {
+      "bank": 177.4,
+      "bank-db": 54.8,
+      "coral": 600.8,
+      "mailpit": 7.7,
+      "validator": 492.8
+    }
+  },
+  "records": {
+    "status_changes": 102,
+    "illegal_transitions": [],
+    "unknown_actors": [],
+    "alerting_changes": 16,
+    "mailpit_messages_for_these_cycles": 16,
+    "notification_rows_sent": 16,
+    "cycles_on_list_page": [
+      16,
+      16
+    ],
+    "append_only_refusals": [
+      5,
+      5
+    ]
+  }
+}

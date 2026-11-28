@@ -5,7 +5,7 @@ BANK Admin manages customers, accounts and SAR transactions. It is the applicati
 For CORAL, Prompt 04 added:
 - a public health endpoint;
 - a JSON log file;
-- a monthly statement page and a top-customers report, which carry the two planted faults;
+- a monthly statement page and a top-customers report, which carry two planted faults (Prompt 09 adds a third: the transfer-fee page);
 - synthetic demo data with a demo administrator.
 
 ## Run it
@@ -65,15 +65,16 @@ When `BANK_LOG_FILE` is set, Spring Boot's structured logging writes every entry
 
 ## Planted faults and their inputs
 
-Both faults sit on code paths the regression suite does not exercise, so the suite passes while the fault is present (D-01).
+Each fault sits on a code path the regression suite does not exercise in a failing way, so the suite passes while the fault is present (D-01).
 
 | Scenario | Request | What happens | CORAL problem type |
 |---|---|---|---|
 | S1, known fault | `GET /accounts/{id}/statements/2026-12/` (any December) | `StatementService.periodEnd()` computes `month + 1`, so `LocalDate.of(2026, 13, 1)` throws `DateTimeException: Invalid value for MonthOfYear (valid values 1 - 12): 13` | `STATEMENT_MONTH_ROLLOVER` (catalogue) |
+| S2 and S5, known fault in a money class | `GET /transfers/fee/?amount=100.00` | `TransferService.fee()` divides `amount × 0.01` by 3 with no scale, so `BigDecimal.divide` throws `ArithmeticException: Non-terminating decimal expansion` (300.00 still works: its fee is exactly 1.00, which the regression suite checks) | `TRANSFER_FEE_DIVISION` (catalogue) |
 | S3, unhandled error outside the catalogue | `GET /reports/top-customers/` with fewer than 5 customers | `ReportService.topCustomers()` takes `subList(0, 5)` of 3 rows and throws `IndexOutOfBoundsException: toIndex = 5` | `UNMATCHED` |
 | Ordinary entry | `GET /accounts/{id}/statements/2026-11/` | Statement shown; one `INFO` line | none (evidence only) |
 
-The pages are reachable from the UI too: **Monthly statement** on an account, then **Next month** up to December; and **Top customers** on the dashboard.
+The pages are reachable from the UI too: **Monthly statement** on an account, then **Next month** up to December; and **Top customers** on the dashboard. The transfer-fee page is reached by its address only.
 
 [`scripts/trigger-fault.sh`](../scripts/trigger-fault.sh) `s1|s3|ordinary` signs in with the demo administrator and sends these requests to seeded account 40000000000001.
 
